@@ -105,7 +105,7 @@ namespace Ombi.Core.Engine.V2
             if (result != null)
             {
                 Logger.LogDebug("Search Result: {result}", result);
-                return await TransformMovieResultsToResponse(result.Shuffle().Take(ResultLimit)); // Take x to stop us overloading the API
+                return await TransformMovieResultsToResponse(LinqHelpers.Shuffle(result).Take(ResultLimit)); // Take x to stop us overloading the API
             }
             return null;
         }
@@ -124,7 +124,7 @@ namespace Ombi.Core.Engine.V2
             }, DateTimeOffset.Now.AddHours(12));
             if (result != null)
             {
-                return await TransformMovieResultsToResponse(result.Shuffle().Take(ResultLimit)); // Take x to stop us overloading the API
+                return await TransformMovieResultsToResponse(LinqHelpers.Shuffle(result).Take(ResultLimit)); // Take x to stop us overloading the API
             }
             return null;
         }
@@ -183,7 +183,7 @@ namespace Ombi.Core.Engine.V2
             }, DateTimeOffset.Now.AddHours(12));
             if (result != null)
             {
-                return await TransformMovieResultsToResponse(result.Shuffle().Take(ResultLimit)); // Take x to stop us overloading the API
+                return await TransformMovieResultsToResponse(LinqHelpers.Shuffle(result).Take(ResultLimit)); // Take x to stop us overloading the API
             }
             return null;
         }
@@ -307,7 +307,7 @@ namespace Ombi.Core.Engine.V2
             if (result != null)
             {
                 Logger.LogDebug("Search Result: {result}", result);
-                return await TransformMovieResultsToResponse(result.Shuffle().Take(ResultLimit)); // Take x to stop us overloading the API
+                return await TransformMovieResultsToResponse(LinqHelpers.Shuffle(result).Take(ResultLimit)); // Take x to stop us overloading the API
             }
             return null;
         }
@@ -344,7 +344,7 @@ namespace Ombi.Core.Engine.V2
             }, DateTimeOffset.Now.AddHours(12));
             if (result != null)
             {
-                return await TransformMovieResultsToResponse(result.Shuffle().Take(ResultLimit)); // Take x to stop us overloading the API
+                return await TransformMovieResultsToResponse(LinqHelpers.Shuffle(result).Take(ResultLimit)); // Take x to stop us overloading the API
             }
             return null;
         }
