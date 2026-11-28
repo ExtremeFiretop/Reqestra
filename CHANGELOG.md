@@ -1,3 +1,12 @@
+# [4.72.0](https://github.com/ExtremeFiretop/Reqestra/compare/v4.71.7...v4.72.0) (2026-11-28)
+
+
+### Features
+
+* upgrade Reqestra and updater to .NET 10 ([2a92968](https://github.com/ExtremeFiretop/Reqestra/commit/2a929687752ec8c57437759ada56e0d6b1a3ea2a))
+
+
+
 ## [4.71.7](https://github.com/ExtremeFiretop/Reqestra/compare/v4.71.6...v4.71.7) (2026-11-28)
 
 
@@ -292,15 +301,6 @@
 ### Bug Fixes
 
 * **requests:** preserve active download ETA between samples ([71c0fa2](https://github.com/ExtremeFiretop/Reqestra/commit/71c0fa2740fb901b607c6b25a50466d583155430))
-
-
-
-## [4.68.2](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.1...v4.68.2) (2026-10-11)
-
-
-### Bug Fixes
-
-* **discover:** separate released and upcoming media ([ca11ff7](https://github.com/ExtremeFiretop/Reqestra/commit/ca11ff7b34fa6b0ee15aca5086465dcfcba62aeb))
 
 
 
