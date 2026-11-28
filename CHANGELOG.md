@@ -1,3 +1,7 @@
+## [4.72.1](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.0...v4.72.1) (2026-11-28)
+
+
+
 # [4.72.0](https://github.com/ExtremeFiretop/Reqestra/compare/v4.71.7...v4.72.0) (2026-11-28)
 
 
@@ -292,15 +296,6 @@
 * **navigation:** make search action more discoverable ([bf2b655](https://github.com/ExtremeFiretop/Reqestra/commit/bf2b655808cfbe7d33de6ea5bd7a55a5298cac9b))
 * **requests:** contain mobile layout overflow ([5da8131](https://github.com/ExtremeFiretop/Reqestra/commit/5da81312defdaf4de2e6352538a84bc7d35e94ad))
 * **requests:** detect missed NZBGet unpacking transitions ([918b92f](https://github.com/ExtremeFiretop/Reqestra/commit/918b92f91b7c5a740a81cf73577f01e2f6c03477))
-
-
-
-## [4.68.3](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.2...v4.68.3) (2026-10-11)
-
-
-### Bug Fixes
-
-* **requests:** preserve active download ETA between samples ([71c0fa2](https://github.com/ExtremeFiretop/Reqestra/commit/71c0fa2740fb901b607c6b25a50466d583155430))
 
 
 
