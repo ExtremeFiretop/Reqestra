@@ -11,6 +11,7 @@ using Microsoft.Extensions.Logging;
 using Moq;
 using NUnit.Framework;
 using Ombi.Api;
+using ReqestraApi = Ombi.Api.Api;
 using Ombi.Helpers;
 
 namespace Ombi.Tests
@@ -27,7 +28,7 @@ namespace Ombi.Tests
                 cts.Cancel();
                 return Task.FromCanceled<HttpResponseMessage>(token);
             });
-            var logger = new Mock<ILogger<Api>>();
+            var logger = new Mock<ILogger<ReqestraApi>>();
             var api = CreateApi(handler, logger: logger);
 
             Assert.CatchAsync<OperationCanceledException>(
@@ -42,7 +43,7 @@ namespace Ombi.Tests
         {
             using var handler = new CountingHandler(_ =>
                 Task.FromException<HttpResponseMessage>(new TaskCanceledException("upstream timeout")));
-            var logger = new Mock<ILogger<Api>>();
+            var logger = new Mock<ILogger<ReqestraApi>>();
             var api = CreateApi(handler, logger: logger);
 
             Assert.CatchAsync<OperationCanceledException>(
@@ -57,7 +58,7 @@ namespace Ombi.Tests
         {
             using var handler = new CountingHandler(_ =>
                 Task.FromException<HttpResponseMessage>(new HttpRequestException("upstream unavailable")));
-            var logger = new Mock<ILogger<Api>>();
+            var logger = new Mock<ILogger<ReqestraApi>>();
             var api = CreateApi(handler, logger: logger);
 
             Assert.CatchAsync<HttpRequestException>(
@@ -71,7 +72,7 @@ namespace Ombi.Tests
         public void InvalidUpstreamJson_DoesNotCauseSecondRequest()
         {
             using var handler = new CountingHandler(_ => Task.FromResult(Response("not valid json")));
-            var logger = new Mock<ILogger<Api>>();
+            var logger = new Mock<ILogger<ReqestraApi>>();
             var api = CreateApi(handler, logger: logger);
 
             Assert.CatchAsync<Newtonsoft.Json.JsonException>(
@@ -89,7 +90,7 @@ namespace Ombi.Tests
             cache.Setup(c => c.GetOrAddAsync<string>(
                     It.IsAny<string>(), It.IsAny<Func<Task<string>>>(), It.IsAny<DateTimeOffset>()))
                 .ThrowsAsync(new TaskCanceledException("cache lookup cancelled"));
-            var logger = new Mock<ILogger<Api>>();
+            var logger = new Mock<ILogger<ReqestraApi>>();
             var api = CreateApi(handler, cache.Object, logger);
 
             Assert.CatchAsync<OperationCanceledException>(
@@ -107,7 +108,7 @@ namespace Ombi.Tests
             cache.Setup(c => c.GetOrAddAsync<string>(
                     It.IsAny<string>(), It.IsAny<Func<Task<string>>>(), It.IsAny<DateTimeOffset>()))
                 .ThrowsAsync(new InvalidOperationException("cache unavailable"));
-            var logger = new Mock<ILogger<Api>>();
+            var logger = new Mock<ILogger<ReqestraApi>>();
             var api = CreateApi(handler, cache.Object, logger);
 
             var result = await api.Request<string>(CachedRequest());
@@ -136,13 +137,13 @@ namespace Ombi.Tests
             Retry = false
         };
 
-        private static Api CreateApi(
-            HttpMessageHandler handler, ICacheService cache = null, Mock<ILogger<Api>> logger = null)
+        private static ReqestraApi CreateApi(
+            HttpMessageHandler handler, ICacheService cache = null, Mock<ILogger<ReqestraApi>> logger = null)
         {
             var host = new Mock<IHostEnvironment>();
             host.SetupGet(x => x.EnvironmentName).Returns(Environments.Production);
             cache ??= new CacheService(new MemoryCache(new MemoryCacheOptions()));
-            return new Api((logger ?? new Mock<ILogger<Api>>()).Object, new HttpClient(handler), cache, host.Object);
+            return new ReqestraApi((logger ?? new Mock<ILogger<ReqestraApi>>()).Object, new HttpClient(handler), cache, host.Object);
         }
 
         private static HttpResponseMessage Response(string json) =>
@@ -151,10 +152,10 @@ namespace Ombi.Tests
                 Content = new StringContent(json, Encoding.UTF8, "application/json")
             };
 
-        private static void AssertNoMisleadingCacheWarning(Mock<ILogger<Api>> logger) =>
+        private static void AssertNoMisleadingCacheWarning(Mock<ILogger<ReqestraApi>> logger) =>
             Assert.That(LoggedMessages(logger).Any(x => x.Contains("ApiCache: Cache read failed")), Is.False);
 
-        private static string[] LoggedMessages(Mock<ILogger<Api>> logger) =>
+        private static string[] LoggedMessages(Mock<ILogger<ReqestraApi>> logger) =>
             logger.Invocations
                 .Where(x => x.Method.Name == nameof(ILogger.Log))
                 .Select(x => x.Arguments[2]?.ToString() ?? string.Empty)
