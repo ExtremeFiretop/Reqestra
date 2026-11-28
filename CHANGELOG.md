@@ -1,3 +1,12 @@
+## [4.71.7](https://github.com/ExtremeFiretop/Reqestra/compare/v4.71.6...v4.71.7) (2026-11-28)
+
+
+### Bug Fixes
+
+* **ci:** upgrade Cypress for Chrome 158 compatibility ([a215ead](https://github.com/ExtremeFiretop/Reqestra/commit/a215eadac74ae5d37b679c3067566ea31cb94c1a))
+
+
+
 ## [4.71.6](https://github.com/ExtremeFiretop/Reqestra/compare/v4.71.5...v4.71.6) (2026-11-28)
 
 
@@ -292,15 +301,6 @@
 ### Bug Fixes
 
 * **discover:** separate released and upcoming media ([ca11ff7](https://github.com/ExtremeFiretop/Reqestra/commit/ca11ff7b34fa6b0ee15aca5086465dcfcba62aeb))
-
-
-
-## [4.68.1](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.0...v4.68.1) (2026-10-11)
-
-
-### Bug Fixes
-
-* **requests:** detect NZBGet post-processing imports ([6100ff2](https://github.com/ExtremeFiretop/Reqestra/commit/6100ff2628cbf07eca5f367c4e02ce42ec53f58f))
 
 
 
