@@ -1,3 +1,12 @@
+## [4.72.3](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.2...v4.72.3) (2026-11-29)
+
+
+### Bug Fixes
+
+* **deps:** align Reqestra web dependencies with .NET 10 ([0107d7f](https://github.com/ExtremeFiretop/Reqestra/commit/0107d7f880063cc8c12d9512817f42cf7c37d6a8)), closes [#107](https://github.com/ExtremeFiretop/Reqestra/issues/107)
+
+
+
 ## [4.72.2](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.1...v4.72.2) (2026-11-29)
 
 
@@ -279,15 +288,6 @@
 ### Bug Fixes
 
 * **requests:** classify Arr post-processing directly ([6d76b79](https://github.com/ExtremeFiretop/Reqestra/commit/6d76b79786d464c3718d5e9c4754107050267815))
-
-
-
-## [4.68.5](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.4...v4.68.5) (2026-10-11)
-
-
-### Bug Fixes
-
-* **discover:** center carousel cards consistently ([a8593be](https://github.com/ExtremeFiretop/Reqestra/commit/a8593be82464613295348f326757eae4ebf366b6))
 
 
 
