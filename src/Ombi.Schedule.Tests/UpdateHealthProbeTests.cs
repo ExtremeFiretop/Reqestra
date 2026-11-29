@@ -1,10 +1,11 @@
+extern alias ReqestraNativeUpdater;
 using System;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
 using NUnit.Framework;
-using Ombi.Updater;
+using UpdateHealthProbe = ReqestraNativeUpdater::Ombi.Updater.UpdateHealthProbe;
 
 namespace Ombi.Schedule.Tests
 {

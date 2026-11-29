@@ -1,7 +1,8 @@
+extern alias ReqestraNativeUpdater;
 using System;
 using System.IO;
 using NUnit.Framework;
-using Ombi.Updater;
+using UpdateFileTransaction = ReqestraNativeUpdater::Ombi.Updater.UpdateFileTransaction;
 
 namespace Ombi.Schedule.Tests
 {
