@@ -308,6 +308,14 @@ namespace Ombi.Schedule.Jobs.Ombi
                             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
                             UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
                             UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+                        // Tar extractors do not always preserve executable bits.
+                        var stagedApp = Path.Combine(tempPath, "Ombi");
+                        if (!File.Exists(stagedApp))
+                            throw new FileNotFoundException("The packaged Unix Reqestra executable is missing.", stagedApp);
+                        File.SetUnixFileMode(stagedApp,
+                            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
                     }
 
                     // There must be an update
@@ -316,7 +324,7 @@ namespace Ombi.Schedule.Jobs.Ombi
                         UseShellExecute = false,
                         CreateNoWindow = true, // Ignored if UseShellExecute is set to true
                         FileName = updaterFile,
-                        Arguments = GetArgs(settings),
+                        Arguments = GetArgs(settings, serverVersion),
                         WorkingDirectory = tempPath,
                     };
                     //if (settings.Username.HasValue())
@@ -394,7 +402,7 @@ namespace Ombi.Schedule.Jobs.Ombi
             return null;
         }
 
-        private string GetArgs(UpdateSettings settings)
+        private string GetArgs(UpdateSettings settings, string expectedVersion = null)
         {
             var url = _appConfig.Get(ConfigurationTypes.Url);
             var storage = _appConfig.Get(ConfigurationTypes.StoragePath);
@@ -405,6 +413,12 @@ namespace Ombi.Schedule.Jobs.Ombi
 
             var sb = new StringBuilder();
             sb.Append($"--applicationPath \"{currentLocation}\" --processname \"{processName}\" --processId {processId} ");
+            if (!string.IsNullOrWhiteSpace(expectedVersion))
+            {
+                if (!TryParseVersion(expectedVersion, out _))
+                    throw new InvalidOperationException("Release version cannot be used for native health verification.");
+                sb.Append($"--expectedVersion \"{expectedVersion}\" ");
+            }
 
             if (settings.WindowsService)
             {

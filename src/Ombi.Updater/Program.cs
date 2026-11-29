@@ -26,7 +26,21 @@ namespace Ombi.Updater
                 var serviceCollection = new ServiceCollection();
                 ConfigureServices(serviceCollection, options.ApplicationPath);
                 using var serviceProvider = serviceCollection.BuildServiceProvider();
-                serviceProvider.GetRequiredService<IInstaller>().Start(options);
+                if (!string.IsNullOrWhiteSpace(options.RecoverBackup))
+                {
+                    // Operator-only offline restoration after an interrupted updater.
+                    // Refuse to replace binaries while a matching application is running.
+                    var processProvider = serviceProvider.GetRequiredService<IProcessProvider>();
+                    if (processProvider.Exists("Ombi") ||
+                        (!string.Equals(options.ProcessName, "Ombi", StringComparison.OrdinalIgnoreCase) &&
+                         processProvider.Exists(options.ProcessName)))
+                        throw new InvalidOperationException("Stop Reqestra before using offline rollback.");
+                    UpdateFileTransaction.RecoverOffline(options.ApplicationPath, options.RecoverBackup);
+                }
+                else
+                {
+                    serviceProvider.GetRequiredService<IInstaller>().Start(options);
+                }
                 return 0;
             }
             catch (Exception ex)
@@ -120,6 +134,10 @@ namespace Ombi.Updater
         public string WindowsServiceName { get; set; }
         [Option("scheduledTaskName", Required = false)]
         public string ScheduledTaskName { get; set; }
+        [Option("expectedVersion", Required = false)]
+        public string ExpectedVersion { get; set; }
+        [Option("recoverBackup", Required = false)]
+        public string RecoverBackup { get; set; }
 
         public bool IsWindowsService => !string.IsNullOrEmpty(WindowsServiceName);
     }

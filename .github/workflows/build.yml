@@ -63,9 +63,24 @@ jobs:
           cd src
           dotnet test -c NonUiBuild --logger trx --results-directory "TestResults"
 
+  updater-platform-tests:
+    name: Native updater transaction tests (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+      - name: Verify backup, rollback and Unix executable permissions
+        run: dotnet test src/Ombi.Schedule.Tests/Ombi.Schedule.Tests.csproj -c NonUiBuild --filter "FullyQualifiedName~UpdateFileTransactionTests|FullyQualifiedName~UpdateHealthProbeTests" --logger trx
+
   versioning:
      runs-on: ubuntu-latest
-     needs: [ build-ui, unit-test ]
+     needs: [ build-ui, unit-test, updater-platform-tests ]
      concurrency:
       group: reqestra-release-versioning-v2
       cancel-in-progress: false

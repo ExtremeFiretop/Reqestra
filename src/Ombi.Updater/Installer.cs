@@ -1,19 +1,15 @@
 ﻿using System;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
-using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Text.Json;
 using Microsoft.Extensions.Logging;
 
 namespace Ombi.Updater
 {
     public class Installer : IInstaller
     {
-        private const int MaxRetries = 3;
-        private const int RetryDelayMs = 1000;
-
         public Installer(ILogger<Installer> log, IProcessProvider processProvider)
         {
             _log = log;
@@ -25,148 +21,141 @@ namespace Ombi.Updater
 
         public void Start(StartupOptions opt)
         {
-            if (opt == null)
-            {
-                throw new ArgumentNullException(nameof(opt));
-            }
-
-            if (!_processProvider.Kill(opt))
-            {
+            if (opt == null) throw new ArgumentNullException(nameof(opt));
+            // Container images and process supervisors own their application lifecycle.
+            // Killing an app inside their cgroup/job can also kill its updater child.
+            if (!OperatingSystem.IsWindows() && ManagedUnixEnvironmentDetected())
                 throw new InvalidOperationException(
-                    "Unable to stop Reqestra; refusing to replace files while it is running.");
+                    "Native self-update cannot safely detach from this Unix supervisor/container. Upgrade through the supervisor or replace the container image instead.");
+
+            var updaterDirectory = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
+            var stagedDirectory = Directory.GetParent(updaterDirectory)?.FullName
+                ?? throw new InvalidOperationException("Unable to locate native updater staging files.");
+            // Existing installed builds do not pass --expectedVersion. Derive it from
+            // the packaged version.json during the first upgrade to this new updater.
+            var expectedVersion = opt.ExpectedVersion;
+            if (string.IsNullOrWhiteSpace(expectedVersion))
+            {
+                var metadata = Path.Combine(stagedDirectory, "version.json");
+                if (!File.Exists(metadata))
+                    throw new InvalidDataException("Release metadata is missing; refusing an unverifiable update.");
+                using var document = JsonDocument.Parse(File.ReadAllText(metadata));
+                expectedVersion = document.RootElement.GetProperty("version").GetString();
             }
+            if (string.IsNullOrWhiteSpace(expectedVersion) ||
+                !Version.TryParse(expectedVersion.TrimStart('v', 'V').Split('-', '+')[0], out _))
+                throw new InvalidDataException("Release version is missing or invalid; update aborted.");
+            // Prove the original running application answers on the same loopback URL
+            // before risking any downtime. TLS errors and nonstandard base paths fail closed.
+            using var probe = new UpdateHealthProbe(opt.Host);
+            if (!probe.CheckOnce())
+                throw new InvalidOperationException("Pre-update local status endpoint did not respond; installation was not touched.");
 
-            // Brief pause to ensure file handles are released.
-            Thread.Sleep(2000);
-
+            using var snapshot = UpdateFileTransaction.Prepare(stagedDirectory, opt.ApplicationPath);
+            _log.LogInformation("Verified updater backup created at {BackupDirectory}", snapshot.BackupDirectory);
+            bool stopped = false;
+            bool applying = false;
+            Process newProcess = null;
             try
             {
-                _log.LogInformation("Starting to move the files");
-                MoveFiles(opt);
-                _log.LogInformation("Files replaced successfully");
-                StartOmbi(opt);
-            }
-            catch (Exception e)
-            {
-                _log.LogError(e, "Reqestra update failed after the application was stopped");
-                if (opt.IsWindowsService)
-                {
-                    // Recovery is best effort. This is not a rollback: a copy failure
-                    // could leave mixed binaries, which the updater log must report.
-                    try
-                    {
-                        if (!_processProvider.StartService(opt.WindowsServiceName))
-                        {
-                            _log.LogError("Reqestra service recovery restart failed");
-                        }
-                    }
-                    catch (Exception restartError)
-                    {
-                        _log.LogError(restartError, "Reqestra service recovery restart threw an error");
-                    }
-                }
+                if (!_processProvider.Kill(opt))
+                    throw new InvalidOperationException("Unable to stop Reqestra; refusing to replace files.");
+                stopped = true;
+                Thread.Sleep(2000);
 
+                applying = true;
+                snapshot.Apply();
+                _log.LogInformation("Installed release files; waiting for application health validation");
+                newProcess = StartOmbi(opt);
+                if (!probe.WaitForVersion(expectedVersion, TimeSpan.FromMinutes(2)))
+                    throw new InvalidOperationException("Updated Reqestra did not become healthy with the expected release version.");
+
+                snapshot.Commit();
+                _log.LogInformation("Transactional update accepted after versioned HTTP health check; backup retained at {BackupDirectory}", snapshot.BackupDirectory);
+            }
+            catch (Exception upgradeFailure)
+            {
+                _log.LogError(upgradeFailure, "Transactional Reqestra update failed; initiating recovery");
+                if (!stopped) throw;
+                try
+                {
+                    // Stop a partially restarted new version before touching its binaries.
+                    if (opt.IsWindowsService)
+                    {
+                        if (!_processProvider.Kill(opt))
+                            throw new InvalidOperationException("Cannot stop the failed new Windows service; refusing unsafe rollback.");
+                    }
+                    else if (newProcess != null && !newProcess.HasExited)
+                    {
+                        if (!_processProvider.Kill(new StartupOptions
+                        {
+                            ProcessName = opt.ProcessName,
+                            OmbiProcessId = newProcess.Id
+                        }))
+                            throw new InvalidOperationException("Cannot stop the failed new process; refusing unsafe rollback.");
+                    }
+
+                    if (applying)
+                    {
+                        snapshot.Rollback();
+                        _log.LogWarning("Original release files restored from verified backup");
+                    }
+                    using var restoredProcess = StartOmbi(opt);
+                    if (!probe.WaitForVersion(null, TimeSpan.FromMinutes(2)))
+                        throw new InvalidOperationException("Rollback restored files but the previous application did not become HTTP healthy.");
+                    _log.LogWarning("Previous Reqestra version restarted successfully after failed update");
+                }
+                catch (Exception recoveryFailure)
+                {
+                    _log.LogCritical(recoveryFailure,
+                        "Automatic recovery FAILED. Preserve {BackupDirectory}; do not retry update until repaired.", snapshot.BackupDirectory);
+                    throw new AggregateException("Update failed and recovery was not verified", upgradeFailure, recoveryFailure);
+                }
                 throw;
+            }
+            finally
+            {
+                newProcess?.Dispose();
             }
         }
 
-        private void StartOmbi(StartupOptions options)
+        private Process StartOmbi(StartupOptions options)
         {
-            var startupArgsBuilder = new StringBuilder();
-            _log.LogDebug("Starting ombi");
-            var fileName = "Ombi.exe";
-            if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
-            {
-                fileName = "Ombi";
-            }
+            var fileName = OperatingSystem.IsWindows() ? "Ombi.exe" : "Ombi";
             if (options.IsWindowsService)
             {
                 if (!_processProvider.StartService(options.WindowsServiceName))
-                {
-                    _log.LogError(
-                        "Reqestra files were updated, but Windows service {ServiceName} could not be restarted",
-                        options.WindowsServiceName);
-                    throw new InvalidOperationException(
-                        "Reqestra files were updated but the Windows service did not restart.");
-                }
+                    throw new InvalidOperationException("The updated Reqestra Windows service did not restart.");
+                return null;
             }
-            else
+
+            var args = new StringBuilder();
+            if (!string.IsNullOrWhiteSpace(options.Host))
+                args.Append($"--host \"{options.Host}\" ");
+            if (!string.IsNullOrWhiteSpace(options.Storage))
+                args.Append($"--storage \"{options.Storage}\"");
+            var info = new ProcessStartInfo
             {
-                if (!string.IsNullOrEmpty(options.Host))
-                {
-                    startupArgsBuilder.Append($"--host \"{options.Host}\" ");
-                }
-                if (!string.IsNullOrEmpty(options.Storage))
-                {
-                    startupArgsBuilder.Append($"--storage \"{options.Storage}\"");
-                }
-
-                var start = new ProcessStartInfo
-                {
-                    UseShellExecute = false,
-                    FileName = Path.Combine(options.ApplicationPath, fileName),
-                    WorkingDirectory = options.ApplicationPath,
-                    Arguments = startupArgsBuilder.ToString()
-                };
-                using (var proc = new Process { StartInfo = start })
-                {
-                    proc.Start();
-                }
-            }
-
-            _log.LogDebug($"Ombi started, now exiting");
-            _log.LogDebug($"Working dir: {options.ApplicationPath} (Application Path)");
-            _log.LogDebug($"Filename: {Path.Combine(options.ApplicationPath, fileName)}");
-            _log.LogDebug($"Startup Args: {startupArgsBuilder.ToString()}");
-            // Return to Program so updater logs are flushed and the one-time
-            // scheduled task is removed before the updater process exits.
+                UseShellExecute = false,
+                FileName = Path.Combine(options.ApplicationPath, fileName),
+                WorkingDirectory = options.ApplicationPath,
+                Arguments = args.ToString()
+            };
+            var process = Process.Start(info);
+            if (process == null)
+                throw new InvalidOperationException("Unable to restart Reqestra after update.");
+            return process;
         }
 
-        private void MoveFiles(StartupOptions options)
+        private static bool ManagedUnixEnvironmentDetected()
         {
-            // Assembly.Location is empty for a bundled single-file executable. The updater is
-            // published as a self-contained single file, so use its process base directory to
-            // locate the parent TempUpdate directory containing the extracted release.
-            var location = Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory);
-            _log.LogDebug("We are currently in dir {0}", location);
-            var updatedLocation = Directory.GetParent(location)?.FullName
-                ?? throw new InvalidOperationException($"Unable to resolve update directory from '{location}'.");
-            _log.LogDebug("The files are in {0}", updatedLocation); // Since the updater is a folder deeper
-            _log.LogDebug("Ombi is installed at {0}", options.ApplicationPath);
-
-            //Now Create all of the directories
-            foreach (string dirPath in Directory.GetDirectories(updatedLocation, "*",
-                SearchOption.AllDirectories))
-            {
-                var newDir = dirPath.Replace(updatedLocation, options.ApplicationPath);
-                Directory.CreateDirectory(newDir);
-                _log.LogDebug("Created dir {0}", newDir);
-            }
-            //Copy all the files & Replaces any files with the same name
-            foreach (string currentPath in Directory.GetFiles(updatedLocation, "*.*",
-                SearchOption.AllDirectories))
-            {
-                var newFile = currentPath.Replace(updatedLocation, options.ApplicationPath);
-                CopyFileWithRetry(currentPath, newFile);
-                _log.LogDebug("Replaced file {0}", newFile);
-            }
-        }
-
-        private void CopyFileWithRetry(string source, string destination)
-        {
-            for (int attempt = 1; attempt <= MaxRetries; attempt++)
-            {
-                try
-                {
-                    File.Copy(source, destination, true);
-                    return;
-                }
-                catch (IOException) when (attempt < MaxRetries)
-                {
-                    _log.LogWarning("File copy failed for {0}, attempt {1}/{2}. Retrying...", destination, attempt, MaxRetries);
-                    Thread.Sleep(RetryDelayMs * attempt);
-                }
-            }
+            return Environment.ProcessId == 1
+                || Environment.GetEnvironmentVariable("DOTNET_RUNNING_IN_CONTAINER")?.Equals("true", StringComparison.OrdinalIgnoreCase) == true
+                || Environment.GetEnvironmentVariable("KUBERNETES_SERVICE_HOST") != null
+                || Environment.GetEnvironmentVariable("INVOCATION_ID") != null
+                || Environment.GetEnvironmentVariable("NOTIFY_SOCKET") != null
+                || Environment.GetEnvironmentVariable("LAUNCH_JOBKEY_LABEL") != null
+                || OperatingSystem.IsLinux() && (File.Exists("/.dockerenv") || File.Exists("/run/.containerenv"));
         }
     }
 }
