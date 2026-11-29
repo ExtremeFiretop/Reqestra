@@ -1,3 +1,13 @@
+## [4.72.6](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.5...v4.72.6) (2026-11-29)
+
+
+### Bug Fixes
+
+* **ci:** rotate release versioning concurrency group ([a6f3ea2](https://github.com/ExtremeFiretop/Reqestra/commit/a6f3ea2eca503d1338e620d100acba9c048f40ca))
+* **updater:** prevent NSSM from terminating the Windows service updater ([6559b7f](https://github.com/ExtremeFiretop/Reqestra/commit/6559b7fa49176e5d7b95265657e2b8234e275a9e)), closes [#106](https://github.com/ExtremeFiretop/Reqestra/issues/106)
+
+
+
 ## [4.72.5](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.4...v4.72.5) (2026-11-29)
 
 
@@ -274,15 +284,6 @@
 ### Reverts
 
 * Revert "Add files via upload" ([da1b034](https://github.com/ExtremeFiretop/Reqestra/commit/da1b034f08e82b4b39b2b4d6e06fb0f6304e2c4f))
-
-
-
-## [4.68.8](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.7...v4.68.8) (2026-10-14)
-
-
-### Bug Fixes
-
-* **navigation:** close mobile menu after selection ([5226d68](https://github.com/ExtremeFiretop/Reqestra/commit/5226d68f75b67a4ffd71d0c4ac66a128ee763b5b))
 
 
 
