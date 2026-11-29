@@ -86,6 +86,24 @@
                             <i class="fas fa-sync-alt" aria-hidden="true"></i>
                             {{ checkingForUpdate ? 'Checking...' : 'Check for Update Now' }}
                         </button>
+                        <button *ngIf="updateStatus?.updateAvailable" mat-raised-button type="button"
+                            color="primary" (click)="installUpdate()"
+                            [disabled]="!canInstallUpdate"
+                            [attr.aria-busy]="installingUpdate"
+                            matTooltip="Install the detected release now, independently of the automatic update schedule.">
+                            <i class="fas fa-download" aria-hidden="true"></i>
+                            {{ updateRequested ? 'Update Requested' : installingUpdate ? 'Requesting Update...' : 'Install Update Now' }}
+                        </button>
+                        <p *ngIf="updateStatus?.updateAvailable && form.dirty" role="status">
+                            Save your update settings before installing.
+                        </p>
+                        <p *ngIf="updateStatus?.updateAvailable && form.get('testMode').value" role="status">
+                            Disable Test Mode and save your settings before installing.
+                        </p>
+                        <p *ngIf="updateRequested" role="status">
+                            Update requested. The application may temporarily disconnect and restart.
+                            Reload this page after it comes back to verify the installed version.
+                        </p>
                     </div>
 
                     <div class="form-group section-top-lg" *ngIf="form.get('autoUpdateEnabled').value">

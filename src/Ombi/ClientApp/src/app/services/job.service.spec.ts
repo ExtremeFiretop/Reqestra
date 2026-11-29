@@ -28,7 +28,7 @@ describe('JobService', () => {
 
   it('should call POST for forceUpdate', () => {
     service.forceUpdate();
-    expect(mockHttp.post).toHaveBeenCalledWith('/api/v1/Job/update/', expect.anything());
+    expect(mockHttp.post).toHaveBeenCalledWith('/api/v1/Job/update/', {}, { headers: service['headers'] });
   });
 
   it('should call GET for checkForNewUpdate', () => {

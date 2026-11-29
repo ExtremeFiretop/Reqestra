@@ -27,6 +27,7 @@ namespace Ombi.Schedule.Jobs.Ombi
 {
     public class OmbiAutomaticUpdater : IOmbiAutomaticUpdater
     {
+        public const string ManualUpdateJobDataKey = "manualUpdate";
         public OmbiAutomaticUpdater(ILogger<OmbiAutomaticUpdater> log, IChangeLogProcessor service,
             ISettingsService<UpdateSettings> s, IProcessProvider proc, IApplicationConfigRepository appConfig,
             INotificationHubService notificationHubService)
@@ -145,7 +146,9 @@ namespace Ombi.Schedule.Jobs.Ombi
             Logger.LogDebug(LoggingEvents.Updater, "Starting Update job");
 
             var settings = await Settings.GetSettingsAsync();
-            if (!settings.AutoUpdateEnabled && !settings.TestMode)
+            var manualUpdate = job?.MergedJobDataMap?.ContainsKey(ManualUpdateJobDataKey) == true
+                && job.MergedJobDataMap.GetBoolean(ManualUpdateJobDataKey);
+            if (!settings.AutoUpdateEnabled && !settings.TestMode && !manualUpdate)
             {
                 Logger.LogDebug(LoggingEvents.Updater, "Auto update is not enabled");
                 return;

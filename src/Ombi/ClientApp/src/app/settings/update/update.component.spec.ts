@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { UpdateComponent } from './update.component';
 import { UntypedFormBuilder } from '@angular/forms';
-import { of } from 'rxjs';
+import { of, throwError } from 'rxjs';
 
 function createComponent() {
   const mockSettingsService = {
@@ -34,6 +34,7 @@ function createComponent() {
       downloads: [],
     })),
   };
+  const mockJobService = { forceUpdate: vi.fn().mockReturnValue(of(true)) };
   const fb = new UntypedFormBuilder();
   const mockNotify = { error: vi.fn(), success: vi.fn() };
 
@@ -42,11 +43,78 @@ function createComponent() {
     mockUpdateService as any,
     mockNotify as any,
     fb,
+    mockJobService as any,
   );
-  return { comp, mockSettingsService, mockUpdateService, mockNotify };
+  return { comp, mockSettingsService, mockUpdateService, mockNotify, mockJobService };
 }
 
 describe('UpdateComponent', () => {
+  it('should show the install action only when a new release is available', () => {
+    const { comp, mockUpdateService } = createComponent();
+    comp.ngOnInit();
+    expect(comp.canInstallUpdate).toBe(true);
+    mockUpdateService.checkForUpdate.mockReturnValueOnce(of({ updateAvailable: false }));
+    comp.checkForUpdate();
+    expect(comp.canInstallUpdate).toBe(false);
+  });
+
+  it('should queue a manual install even when scheduled auto-update is off', () => {
+    const { comp, mockJobService, mockNotify } = createComponent();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    comp.ngOnInit();
+    expect(comp.form.get('autoUpdateEnabled').value).toBe(false);
+    comp.installUpdate();
+    expect(mockJobService.forceUpdate).toHaveBeenCalledTimes(1);
+    expect(comp.updateRequested).toBe(true);
+    expect(comp.canInstallUpdate).toBe(false);
+    expect(mockNotify.success).toHaveBeenCalledWith(
+      'Update to v4.58.3 requested. Reqestra may disconnect while installing.'
+    );
+    vi.restoreAllMocks();
+  });
+
+  it('should not queue an install when confirmation is declined', () => {
+    const { comp, mockJobService } = createComponent();
+    vi.spyOn(window, 'confirm').mockReturnValue(false);
+    comp.ngOnInit();
+    comp.installUpdate();
+    expect(mockJobService.forceUpdate).not.toHaveBeenCalled();
+    expect(comp.updateRequested).toBe(false);
+    vi.restoreAllMocks();
+  });
+
+  it('should reject installation when settings are unsaved or Test Mode is on', () => {
+    const { comp, mockJobService } = createComponent();
+    comp.ngOnInit();
+    comp.form.get('processName').setValue('Changed-but-unsaved');
+    expect(comp.canInstallUpdate).toBe(false);
+    comp.installUpdate();
+    comp.form.markAsPristine();
+    comp.form.get('testMode').setValue(true);
+    expect(comp.canInstallUpdate).toBe(false);
+    comp.installUpdate();
+    expect(mockJobService.forceUpdate).not.toHaveBeenCalled();
+  });
+
+  it('should display a failure when the server rejects or cannot queue the install', () => {
+    const { comp, mockJobService, mockNotify } = createComponent();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    comp.ngOnInit();
+    mockJobService.forceUpdate.mockReturnValueOnce(of(false));
+    comp.installUpdate();
+    expect(comp.updateRequested).toBe(false);
+    expect(mockNotify.error).toHaveBeenCalledWith(
+      'The update was not queued (it may already be running).'
+    );
+    mockJobService.forceUpdate.mockReturnValueOnce(throwError(() => new Error('offline')));
+    comp.installUpdate();
+    expect(mockNotify.error).toHaveBeenCalledWith(
+      'Connection interrupted or request failed; check Reqestra logs before retrying.'
+    );
+    expect(comp.updateRequested).toBe(false);
+    vi.restoreAllMocks();
+  });
+
   it('should load update settings and build form', () => {
     const { comp } = createComponent();
     comp.ngOnInit();
