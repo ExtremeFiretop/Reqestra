@@ -123,7 +123,7 @@
 
   <!-- Include version.json in build and publish output -->
   <ItemGroup>
-    <None Include="..\..\version.json" CopyToOutputDirectory="PreserveNewest" Link="version.json" />
+    <None Include="..\..\version.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Link="version.json" />
   </ItemGroup>
 
 </Project>

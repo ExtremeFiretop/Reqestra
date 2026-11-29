@@ -69,6 +69,16 @@ class DotnetServicingBaselineTests(unittest.TestCase):
         errors, _ = MODULE.validate(self.root)
         self.assertTrue(any("two servicing-track" in x for x in errors))
 
+    def test_rejects_reintroduced_net5_sdk(self):
+        self.replace(".github/workflows/build.yml", "dotnet-version: '10.0.x'", "dotnet-version: '5.0.x'")
+        errors, _ = MODULE.validate(self.root)
+        self.assertTrue(any("#109" in x or "servicing-track" in x for x in errors), errors)
+
+    def test_rejects_removal_of_explicit_version_stamping(self):
+        self.replace(".github/workflows/build.yml", '"-p:FullVer=${RELEASE_FULLVER}"', '"-p:NotFullVer=${RELEASE_FULLVER}"')
+        errors, _ = MODULE.validate(self.root)
+        self.assertTrue(any("#109" in x and "FullVer" in x for x in errors), errors)
+
     def test_rejects_publish_without_self_contained_flag(self):
         self.replace(".github/workflows/build.yml", "--self-contained true", "--self-contained false")
         errors, _ = MODULE.validate(self.root)

@@ -82,17 +82,26 @@ def validate(root: Path = ROOT) -> tuple[list[str], list[str]]:
         if not sdk_steps or any(not x.endswith("@v6") for x in sdk_steps):
             errors.append(f"{rel}: .NET setup actions must use v6")
         sdk_versions = re.findall(r"dotnet-version:\s*['\"]?([^'\"\s]+)", source)
-        expected = 3 if rel.endswith("build.yml") else 2
+        expected = 2
         if len(sdk_versions) != expected:
             errors.append(f"{rel}: expected {expected} explicit SDK selections, got {sdk_versions}")
         if sum(x == "10.0.x" for x in sdk_versions) != 2:
             errors.append(f"{rel}: expected two servicing-track .NET 10 SDK selections")
         if "actions/checkout@v2" in source:
             errors.append(f"{rel}: obsolete checkout@v2")
-    if total_sdk_steps != 7:
-        errors.append(f"Expected 7 setup-dotnet steps (including release tool SDK), got {total_sdk_steps}")
+    if total_sdk_steps != 6:
+        errors.append(f"#109 expected exactly 6 setup-dotnet steps (only .NET 10), got {total_sdk_steps}")
 
     workflow = (root / WORKFLOWS[0]).read_text(encoding="utf-8")
+    # #109: do not reinstall out-of-support .NET 5 or the recursive project-rewriter.
+    if re.search(r"dotnet-version:\s*['\"]?5\.0", workflow):
+        errors.append("#109: release workflow must not install the .NET 5 SDK")
+    if "dotnet-setversion" in workflow or re.search(r"\bsetversion\s+-r\b", workflow):
+        errors.append("#109: obsolete dotnet-setversion release tooling remains")
+    for requirement in ("Prepare Release Version Metadata", "prepare-release-version.py",
+                        "Verify Release Version Metadata", "verify-release-metadata.py"):
+        if requirement not in workflow:
+            errors.append(f"#109: missing release versioning component {requirement}")
     publishes = [line.strip() for line in workflow.splitlines()
                  if line.strip().startswith("run: dotnet publish ")]
     app = [line for line in publishes if "publish Ombi.csproj " in line]
@@ -103,6 +112,12 @@ def validate(root: Path = ROOT) -> tuple[list[str], list[str]]:
             errors.append(f"Expected exactly one {label} release publish command")
             continue
         command = commands[0]
+        for flag in ('"-p:SemVer=${RELEASE_SEMVER}"', '"-p:FullVer=${RELEASE_FULLVER}"',
+                     '"-p:Version=${RELEASE_FULLVER}"',
+                     '"-p:AssemblyVersion=${RELEASE_ASSEMBLY_VERSION}"',
+                     '"-p:FileVersion=${RELEASE_ASSEMBLY_VERSION}"'):
+            if flag not in command:
+                errors.append(f"#109: {label} missing explicit version property {flag}")
         for flag in ("--self-contained true", "-p:PublishSingleFile=true", "-r ${{ matrix.os }}"):
             if flag not in command:
                 errors.append(f"{label}: missing self-contained release flag {flag}")

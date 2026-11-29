@@ -235,11 +235,6 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '10.0.x'
-      # Temporary legacy runtime for dotnet-setversion release tooling. Do not remove
-      # until the release-versioning tool is replaced and the publish matrix is retested.
-      - uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: '5.0.x'
 
       - name: Nuget Cache
         uses: actions/cache@v4
@@ -249,19 +244,27 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-nuget
 
-      - name: Set Backend Version
-        run: |
-          dotnet tool install -g dotnet-setversion
-          setversion -r ${{ needs.versioning.outputs.version }}
-        working-directory: src
+      # #109: rely on the .NET 10 SDK's built-in MSBuild version properties.
+      # Publish jobs check out the triggering SHA, not the versioning job's
+      # generated commit, so stamp this job's local version.json as well.
+      - name: Prepare Release Version Metadata
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.versioning.outputs.version }}
+        run: python3 scripts/prepare-release-version.py --version "$RELEASE_VERSION" --github-env "$GITHUB_ENV"
 
       - name: Publish Backend ${{ matrix.os }}
-        run: dotnet publish Ombi.csproj -c Release -r ${{ matrix.os }} -o "${{ matrix.os }}" --self-contained true -p:PublishSingleFile=true
+        run: dotnet publish Ombi.csproj -c Release -r ${{ matrix.os }} -o "${{ matrix.os }}" --self-contained true -p:PublishSingleFile=true "-p:SemVer=${RELEASE_SEMVER}" "-p:FullVer=${RELEASE_FULLVER}" "-p:Version=${RELEASE_FULLVER}" "-p:AssemblyVersion=${RELEASE_ASSEMBLY_VERSION}" "-p:FileVersion=${RELEASE_ASSEMBLY_VERSION}"
         working-directory: src/Ombi
 
       - name: Publish Updater ${{ matrix.os }}
-        run: dotnet publish -c Release -r ${{ matrix.os }} -o "../Ombi/${{ matrix.os }}/updater" --self-contained true -p:PublishSingleFile=true
+        run: dotnet publish -c Release -r ${{ matrix.os }} -o "../Ombi/${{ matrix.os }}/updater" --self-contained true -p:PublishSingleFile=true "-p:SemVer=${RELEASE_SEMVER}" "-p:FullVer=${RELEASE_FULLVER}" "-p:Version=${RELEASE_FULLVER}" "-p:AssemblyVersion=${RELEASE_ASSEMBLY_VERSION}" "-p:FileVersion=${RELEASE_ASSEMBLY_VERSION}"
         working-directory: src/Ombi.Updater
+
+      - name: Verify Release Version Metadata ${{ matrix.os }}
+        env:
+          RELEASE_RID: ${{ matrix.os }}
+        run: python3 scripts/verify-release-metadata.py --rid "$RELEASE_RID" --version "$RELEASE_FULLVER"
 
       - name: Verify Packaged Updater ${{ matrix.os }}
         shell: bash
