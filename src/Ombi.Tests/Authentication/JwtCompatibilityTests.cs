@@ -29,7 +29,7 @@ namespace Ombi.Tests.Authentication
         {
             var claims = new[]
             {
-                new Claim(JwtRegisteredClaimNames.Sub, "testuser"),
+                new Claim(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub, "testuser"),
                 new Claim("Id", LegacyUserId),
                 new Claim("role", "User")
             };
