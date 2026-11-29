@@ -69,13 +69,13 @@ namespace Ombi.Api.IntegrationTests.Harness
             builder.ConfigureTestServices(services =>
             {
                 // Force our deterministic auth scheme as the default for authenticate/challenge.
-                services.AddAuthentication(TestAuthHandler.Scheme)
-                    .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.Scheme, _ => { });
+                services.AddAuthentication(TestAuthHandler.TestScheme)
+                    .AddScheme<AuthenticationSchemeOptions, TestAuthHandler>(TestAuthHandler.TestScheme, _ => { });
                 services.PostConfigure<AuthenticationOptions>(o =>
                 {
-                    o.DefaultScheme = TestAuthHandler.Scheme;
-                    o.DefaultAuthenticateScheme = TestAuthHandler.Scheme;
-                    o.DefaultChallengeScheme = TestAuthHandler.Scheme;
+                    o.DefaultScheme = TestAuthHandler.TestScheme;
+                    o.DefaultAuthenticateScheme = TestAuthHandler.TestScheme;
+                    o.DefaultChallengeScheme = TestAuthHandler.TestScheme;
                 });
 
                 // Bypass caching so each request reaches the mocked engine.

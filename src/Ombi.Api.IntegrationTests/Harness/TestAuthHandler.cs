@@ -15,7 +15,7 @@ namespace Ombi.Api.IntegrationTests.Harness
     /// </summary>
     public class TestAuthHandler : AuthenticationHandler<AuthenticationSchemeOptions>
     {
-        public const string Scheme = "Test";
+        public const string TestScheme = "Test";
         public const string TestUserName = "testuser";
         public const string TestUserId = "test-user-id";
 
@@ -38,9 +38,9 @@ namespace Ombi.Api.IntegrationTests.Harness
                 new Claim(ClaimTypes.Role, OmbiRoles.RequestTv),
             };
 
-            var identity = new ClaimsIdentity(claims, Scheme);
+            var identity = new ClaimsIdentity(claims, TestScheme);
             var principal = new ClaimsPrincipal(identity);
-            var ticket = new AuthenticationTicket(principal, Scheme);
+            var ticket = new AuthenticationTicket(principal, TestScheme);
 
             return Task.FromResult(AuthenticateResult.Success(ticket));
         }
