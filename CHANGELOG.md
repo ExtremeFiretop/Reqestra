@@ -1,3 +1,12 @@
+## [4.72.7](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.6...v4.72.7) (2026-11-29)
+
+
+### Bug Fixes
+
+* **updater:** validate NSSM detached updater with test release ([b586680](https://github.com/ExtremeFiretop/Reqestra/commit/b5866809f53165a5bb47a26497267c7f443a961f))
+
+
+
 ## [4.72.6](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.5...v4.72.6) (2026-11-29)
 
 
@@ -275,15 +284,6 @@
 
 
 ## [4.68.10](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.9...v4.68.10) (2026-10-15)
-
-
-
-## [4.68.9](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.8...v4.68.9) (2026-10-15)
-
-
-### Reverts
-
-* Revert "Add files via upload" ([da1b034](https://github.com/ExtremeFiretop/Reqestra/commit/da1b034f08e82b4b39b2b4d6e06fb0f6304e2c4f))
 
 
 
