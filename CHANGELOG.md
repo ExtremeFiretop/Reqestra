@@ -1,3 +1,12 @@
+# [4.73.0](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.7...v4.73.0) (2026-11-29)
+
+
+### Features
+
+* **updater:** add administrator manual install action to update settings ([9c723fe](https://github.com/ExtremeFiretop/Reqestra/commit/9c723fe7de72c5c9eb5274360826b52c855f73eb)), closes [#106](https://github.com/ExtremeFiretop/Reqestra/issues/106)
+
+
+
 ## [4.72.7](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.6...v4.72.7) (2026-11-29)
 
 
@@ -280,10 +289,6 @@
 ### Bug Fixes
 
 * **notifications:** retry transient standard email failures ([19d48f8](https://github.com/ExtremeFiretop/Reqestra/commit/19d48f85931fcc16cadc6b90d8d2934be3dc0000))
-
-
-
-## [4.68.10](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.9...v4.68.10) (2026-10-15)
 
 
 
