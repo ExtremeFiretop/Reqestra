@@ -29,6 +29,11 @@ def validate(root: Path = ROOT) -> tuple[list[str], list[str]]:
         errors.append(f"Expected >=20 C# projects; found {len(project_files)}")
 
     legacy_packages: list[str] = []
+    # #107: the web/auth/serialization stack is on the supported .NET 10 line.
+    # The EF Core + Identity EF integration versions intentionally remain at 8.x
+    # pending provider compatibility and live migration tests tracked under #108.
+    # These checks guard *direct* package references; only NuGet restore/audit can
+    # inspect transitive dependency resolution and vulnerability advisories.
     for project in project_files:
         try:
             doc = ET.parse(project).getroot()
@@ -42,6 +47,19 @@ def validate(root: Path = ROOT) -> tuple[list[str], list[str]]:
             name, version = package.get("Include", ""), package.get("Version", "")
             if name.startswith(("Microsoft.", "System.")) and version.startswith("8.0."):
                 legacy_packages.append(f"{project.relative_to(root)}: {name} {version}")
+            if (name.startswith(("Microsoft.AspNetCore.", "Microsoft.Extensions."))
+                    and name != "Microsoft.AspNetCore.Identity.EntityFrameworkCore"):
+                match = re.fullmatch(r"10\.0\.(\d+)", version)
+                if not match or int(match.group(1)) < 15:
+                    errors.append(f"{project.relative_to(root)}: #107 expected serviced 10.0.15+ for {name}, got {version}")
+            if name == "System.IdentityModel.Tokens.Jwt":
+                match = re.fullmatch(r"8\.(\d+)\.(\d+)", version)
+                if not match or (int(match.group(1)), int(match.group(2))) < (23, 0):
+                    errors.append(f"{project.relative_to(root)}: #107 expected JWT 8.23.0+ for {name}, got {version}")
+            if name == "Newtonsoft.Json":
+                match = re.fullmatch(r"13\.0\.(\d+)", version)
+                if not match or int(match.group(1)) < 3:
+                    errors.append(f"{project.relative_to(root)}: #107 expected Newtonsoft.Json 13.0.3+ for MVC compatibility, got {version}")
 
     try:
         sdk = json.loads((root / "global.json").read_text(encoding="utf-8-sig"))["sdk"]
@@ -110,7 +128,7 @@ def main() -> int:
         for line in errors:
             print(f"ERROR: {line}", file=sys.stderr)
         return 1
-    print("PASS: 24-project .NET 10 target, servicing-track CI SDKs and self-contained release policy")
+    print("PASS: .NET 10 targets, serviced ASP.NET Core packages, CI SDKs and self-contained releases")
     return 0
 
 

@@ -21,7 +21,7 @@
     <PackageReference Include="MusicBrainzAPI" Version="2.5.0" />
     <PackageReference Include="Twilio" Version="5.80.1" />
     <!-- Match the patched JWT dependency already selected by the web host. -->
-    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="7.1.2" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
   </ItemGroup>
 
 </Project>

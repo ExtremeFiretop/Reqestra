@@ -39,6 +39,26 @@ class DotnetServicingBaselineTests(unittest.TestCase):
         self.assertFalse(errors, errors)
         self.assertTrue(any("8.0.x" in x for x in notices))
 
+    def test_rejects_legacy_web_authentication_package(self):
+        self.replace("src/Ombi/Ombi.csproj", 'Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15"', 'Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.5"')
+        errors, _ = MODULE.validate(self.root)
+        self.assertTrue(any("#107" in x and "JwtBearer" in x for x in errors), errors)
+
+    def test_rejects_legacy_jwt_dependency(self):
+        self.replace("src/Ombi.Api.External/Ombi.Api.External.csproj", 'System.IdentityModel.Tokens.Jwt" Version="8.23.0"', 'System.IdentityModel.Tokens.Jwt" Version="7.1.2"')
+        errors, _ = MODULE.validate(self.root)
+        self.assertTrue(any("#107" in x and "System.IdentityModel.Tokens.Jwt" in x for x in errors), errors)
+
+    def test_rejects_legacy_newtonsoft_reference(self):
+        self.replace("src/Ombi.Api/Ombi.Api.csproj", 'Newtonsoft.Json" Version="13.0.3"', 'Newtonsoft.Json" Version="13.0.1"')
+        errors, _ = MODULE.validate(self.root)
+        self.assertTrue(any("#107" in x and "Newtonsoft.Json" in x for x in errors), errors)
+
+    def test_preserves_identity_ef_stack_for_item_108(self):
+        errors, notices = MODULE.validate(self.root)
+        self.assertFalse(errors, errors)
+        self.assertTrue(any("Microsoft.AspNetCore.Identity.EntityFrameworkCore 8.0.5" in x for x in notices))
+
     def test_rejects_reverted_target_framework(self):
         self.replace("src/Ombi/Ombi.csproj", "net10.0", "net8.0")
         errors, _ = MODULE.validate(self.root)
