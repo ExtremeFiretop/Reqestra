@@ -37,7 +37,25 @@ class NssmUpdaterContractTests(unittest.TestCase):
     def test_installer_reports_and_recovers_from_failures(self):
         s = source("src/Ombi.Updater/Installer.cs")
         self.assertIn("throw new InvalidOperationException", s)
-        self.assertIn("_processProvider.StartService(opt.WindowsServiceName)", s)
+        # The transactional installer restarts through StartOmbi(opt), not through
+        # a direct StartService(opt.WindowsServiceName) call in its catch block.
+        recovery = s.split("catch (Exception upgradeFailure)", 1)[1].split("finally", 1)[0]
+        self.assertIn("if (!stopped) throw;", recovery)
+        self.assertIn("if (opt.IsWindowsService)", recovery)
+        self.assertIn("if (!_processProvider.Kill(opt))", recovery)
+        self.assertIn("snapshot.Rollback();", recovery)
+        self.assertIn("using var restoredProcess = StartOmbi(opt);", recovery)
+        self.assertLess(recovery.index("snapshot.Rollback();"),
+                        recovery.index("StartOmbi(opt);"))
+        self.assertIn("probe.WaitForVersion(null, TimeSpan.FromMinutes(2))", recovery)
+        self.assertIn("throw new AggregateException", recovery)
+
+        # Verify that recovery's StartOmbi(opt) still calls the real Windows
+        # service API instead of simply spawning a child of the updater.
+        restart = s.split("private Process StartOmbi(StartupOptions options)", 1)[1]
+        restart = restart.split("private static bool ManagedUnixEnvironmentDetected", 1)[0]
+        self.assertIn("if (options.IsWindowsService)", restart)
+        self.assertIn("_processProvider.StartService(options.WindowsServiceName)", restart)
         self.assertNotIn("Environment.Exit(0)", s)
 
 if __name__ == "__main__":
