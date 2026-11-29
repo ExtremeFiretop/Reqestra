@@ -42,6 +42,12 @@ export class UpdateComponent implements OnInit {
     public updateRequested = false;
     private settings: IUpdateSettings;
 
+    // API versions may already start with "v". Add exactly one display prefix.
+    public formatVersion(version: string): string {
+        const normalized = (version ?? "").trim().replace(/^v+/i, "");
+        return normalized ? `v${normalized}` : "";
+    }
+
     public scheduleOptions = [
         { label: "Every 6 Hours", value: "0 0 0/6 1/1 * ? *" },
         { label: "Every 12 Hours", value: "0 0 0/12 1/1 * ? *" },
@@ -110,9 +116,9 @@ export class UpdateComponent implements OnInit {
             return;
         }
 
-        const version = this.updateStatus.updateVersionString.replace(/^v/i, "");
+        const version = this.formatVersion(this.updateStatus.updateVersionString);
         if (!window.confirm(
-            `Install Reqestra v${version} now? The application will disconnect and restart. ` +
+            `Install Reqestra ${version} now? The application will disconnect and restart. ` +
             "Ensure you have a current backup before proceeding."
         )) {
             return;
@@ -128,7 +134,7 @@ export class UpdateComponent implements OnInit {
                 if (accepted) {
                     this.updateRequested = true;
                     this.notificationService.success(
-                        `Update to v${version} requested. Reqestra may disconnect while installing.`
+                        `Update to ${version} requested. Reqestra may disconnect while installing.`
                     );
                 } else {
                     this.notificationService.error(
@@ -156,7 +162,7 @@ export class UpdateComponent implements OnInit {
             next: x => {
                 this.updateStatus = x;
                 if (x.updateAvailable) {
-                    this.notificationService.success(`Update available: v${x.updateVersionString}`);
+                    this.notificationService.success(`Update available: ${this.formatVersion(x.updateVersionString)}`);
                 } else {
                     this.notificationService.success("You are running the latest version.");
                 }

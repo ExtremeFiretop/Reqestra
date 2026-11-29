@@ -49,6 +49,42 @@ function createComponent() {
 }
 
 describe('UpdateComponent', () => {
+  it.each([
+    ['4.73.1', 'v4.73.1'],
+    ['v4.73.1', 'v4.73.1'],
+    ['V4.73.1', 'v4.73.1'],
+    ['vv4.73.1', 'v4.73.1'],
+  ])('should display version %s as %s with exactly one prefix', (input, expected) => {
+    const { comp } = createComponent();
+    expect(comp.formatVersion(input)).toBe(expected);
+  });
+
+  it('should not duplicate the prefix in the update check notification', () => {
+    const { comp, mockNotify, mockUpdateService } = createComponent();
+    comp.ngOnInit();
+    mockUpdateService.checkForUpdate.mockReturnValueOnce(of({
+      updateAvailable: true,
+      updateVersionString: 'v4.73.1',
+    }));
+    comp.checkForUpdate();
+    expect(mockNotify.success).toHaveBeenCalledWith('Update available: v4.73.1');
+  });
+
+  it('should not duplicate the prefix in installation confirmation or success', () => {
+    const { comp, mockNotify } = createComponent();
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    try {
+      comp.ngOnInit();
+      comp.updateStatus.updateVersionString = 'v4.73.1';
+      comp.installUpdate();
+      expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('Install Reqestra v4.73.1 now?'));
+      expect(mockNotify.success).toHaveBeenCalledWith(
+        'Update to v4.73.1 requested. Reqestra may disconnect while installing.'
+      );
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
   it('should show the install action only when a new release is available', () => {
     const { comp, mockUpdateService } = createComponent();
     comp.ngOnInit();

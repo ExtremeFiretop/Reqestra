@@ -63,12 +63,12 @@
                     <div class="section-top-lg">
                         <h4>Version Information</h4>
                         <p *ngIf="about">
-                            Current version: <strong>v{{ about.version }}</strong> ({{ about.branch }})
+                            Current version: <strong>{{ formatVersion(about.version) }}</strong> ({{ about.branch }})
                         </p>
                         <div *ngIf="updateStatus" role="status" aria-live="polite">
                             <p *ngIf="updateStatus.updateAvailable">
                                 <i class="fas fa-exclamation-circle update-warning-icon" aria-hidden="true"></i>
-                                Update available: <strong>v{{ updateStatus.updateVersionString }}</strong>
+                                Update available: <strong>{{ formatVersion(updateStatus.updateVersionString) }}</strong>
                             </p>
                             <p *ngIf="!updateStatus.updateAvailable">
                                 <i class="far fa-thumbs-up" aria-hidden="true"></i> You are running the latest version.
@@ -79,21 +79,23 @@
                             <a routerLink="/Settings/Ombi">General Settings</a>
                             page. Stable uses Reqestra releases; Develop uses Reqestra prereleases.
                         </p>
-                        <button mat-raised-button type="button" (click)="checkForUpdate()"
-                            [disabled]="checkingForUpdate"
-                            [attr.aria-busy]="checkingForUpdate"
-                            class="mat-stroked-button">
-                            <i class="fas fa-sync-alt" aria-hidden="true"></i>
-                            {{ checkingForUpdate ? 'Checking...' : 'Check for Update Now' }}
-                        </button>
-                        <button *ngIf="updateStatus?.updateAvailable" mat-raised-button type="button"
-                            color="primary" (click)="installUpdate()"
-                            [disabled]="!canInstallUpdate"
-                            [attr.aria-busy]="installingUpdate"
-                            matTooltip="Install the detected release now, independently of the automatic update schedule.">
-                            <i class="fas fa-download" aria-hidden="true"></i>
-                            {{ updateRequested ? 'Update Requested' : installingUpdate ? 'Requesting Update...' : 'Install Update Now' }}
-                        </button>
+                        <div class="update-actions">
+                            <button mat-raised-button type="button" (click)="checkForUpdate()"
+                                [disabled]="checkingForUpdate"
+                                [attr.aria-busy]="checkingForUpdate"
+                                class="mat-stroked-button">
+                                <i class="fas fa-sync-alt" aria-hidden="true"></i>
+                                {{ checkingForUpdate ? 'Checking...' : 'Check for Update Now' }}
+                            </button>
+                            <button *ngIf="updateStatus?.updateAvailable" mat-raised-button type="button"
+                                color="primary" (click)="installUpdate()"
+                                [disabled]="!canInstallUpdate"
+                                [attr.aria-busy]="installingUpdate"
+                                matTooltip="Install the detected release now, independently of the automatic update schedule.">
+                                <i class="fas fa-download" aria-hidden="true"></i>
+                                {{ updateRequested ? 'Update Requested' : installingUpdate ? 'Requesting Update...' : 'Install Update Now' }}
+                            </button>
+                        </div>
                         <p *ngIf="updateStatus?.updateAvailable && form.dirty" role="status">
                             Save your update settings before installing.
                         </p>
