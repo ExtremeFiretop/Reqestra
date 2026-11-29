@@ -1,3 +1,18 @@
+# [4.74.0](https://github.com/ExtremeFiretop/Reqestra/compare/v4.73.1...v4.74.0) (2026-11-29)
+
+
+### Bug Fixes
+
+* **updater-ui:** normalize version prefixes and space update actions ([1aa9278](https://github.com/ExtremeFiretop/Reqestra/commit/1aa9278e97a1a84fb31e315be0fba1024ba5ee1e))
+* **updater:** repair cross-platform CI for transactional updates ([baeaa93](https://github.com/ExtremeFiretop/Reqestra/commit/baeaa93a23bfc0ac0d3b32188feb2e8050f6bb98))
+
+
+### Features
+
+* **updater:** add verified backup rollback and cross-platform health gates ([2729840](https://github.com/ExtremeFiretop/Reqestra/commit/2729840b11ab9b8c938139c4b5458299319e0e79))
+
+
+
 ## [4.73.1](https://github.com/ExtremeFiretop/Reqestra/compare/v4.73.0...v4.73.1) (2026-11-29)
 
 
@@ -280,15 +295,6 @@
 
 * **discover:** clarify popular and trending headings ([18bb688](https://github.com/ExtremeFiretop/Reqestra/commit/18bb6883e75a393862bffbc5a4852bad1cacfa6d))
 * **discover:** hide empty recently requested results ([573e254](https://github.com/ExtremeFiretop/Reqestra/commit/573e254df10172c4f0a71b251c3887f1c9c3f1b3))
-
-
-
-## [4.68.12](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.11...v4.68.12) (2026-10-18)
-
-
-### Bug Fixes
-
-* **discover:** restore resilient seasonal discovery ([20118ad](https://github.com/ExtremeFiretop/Reqestra/commit/20118ad5bb2042b17a027515ff0d068eca032831))
 
 
 
