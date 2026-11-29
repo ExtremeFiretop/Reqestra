@@ -70,7 +70,14 @@ def validate(root: Path = ROOT) -> tuple[list[str], list[str]]:
     except (OSError, ValueError, KeyError) as ex:
         errors.append(f"Cannot read global.json SDK policy: {ex}")
 
-    total_sdk_steps = 0
+    # The release workflow has a third .NET SDK setup for its new native updater
+    # Windows/Linux/macOS matrix. Keep the original jobs as a minimum baseline;
+    # additions are valid only when every SDK selection remains serviced .NET 10.
+    minimum_sdk_steps = {
+        ".github/workflows/build.yml": 3,
+        ".github/workflows/pr.yml": 2,
+        ".github/workflows/automation-tests.yml": 2,
+    }
     for rel in WORKFLOWS:
         try:
             source = (root / rel).read_text(encoding="utf-8")
@@ -78,19 +85,17 @@ def validate(root: Path = ROOT) -> tuple[list[str], list[str]]:
             errors.append(f"Missing workflow {rel}: {ex}")
             continue
         sdk_steps = re.findall(r"uses:\s*actions/setup-dotnet@[^\s]+", source)
-        total_sdk_steps += len(sdk_steps)
-        if not sdk_steps or any(not x.endswith("@v6") for x in sdk_steps):
+        if len(sdk_steps) < minimum_sdk_steps[rel]:
+            errors.append(f"{rel}: expected at least {minimum_sdk_steps[rel]} .NET setup steps, got {len(sdk_steps)}")
+        if any(not step.endswith("@v6") for step in sdk_steps):
             errors.append(f"{rel}: .NET setup actions must use v6")
         sdk_versions = re.findall(r"dotnet-version:\s*['\"]?([^'\"\s]+)", source)
-        expected = 2
-        if len(sdk_versions) != expected:
-            errors.append(f"{rel}: expected {expected} explicit SDK selections, got {sdk_versions}")
-        if sum(x == "10.0.x" for x in sdk_versions) != 2:
-            errors.append(f"{rel}: expected two servicing-track .NET 10 SDK selections")
+        if len(sdk_versions) != len(sdk_steps):
+            errors.append(f"{rel}: expected an explicit SDK selection for each of {len(sdk_steps)} setup-dotnet steps, got {sdk_versions}")
+        if any(version != "10.0.x" for version in sdk_versions):
+            errors.append(f"{rel}: every setup-dotnet step requires servicing-track .NET 10 SDK 10.0.x")
         if "actions/checkout@v2" in source:
             errors.append(f"{rel}: obsolete checkout@v2")
-    if total_sdk_steps != 6:
-        errors.append(f"#109 expected exactly 6 setup-dotnet steps (only .NET 10), got {total_sdk_steps}")
 
     workflow = (root / WORKFLOWS[0]).read_text(encoding="utf-8")
     # #109: do not reinstall out-of-support .NET 5 or the recursive project-rewriter.

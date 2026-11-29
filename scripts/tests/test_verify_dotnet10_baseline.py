@@ -67,7 +67,32 @@ class DotnetServicingBaselineTests(unittest.TestCase):
     def test_rejects_pinned_ci_sdk(self):
         self.replace(".github/workflows/pr.yml", "dotnet-version: '10.0.x'", "dotnet-version: '10.0.404'")
         errors, _ = MODULE.validate(self.root)
-        self.assertTrue(any("two servicing-track" in x for x in errors))
+        self.assertTrue(any("servicing-track" in x for x in errors))
+
+    def test_accepts_additional_serviced_dotnet_runner(self):
+        # A future runner must not require another hard-coded total-count edit.
+        workflow = self.root / ".github/workflows/build.yml"
+        workflow.write_text(workflow.read_text() + """
+  future-updater-platform-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+""", encoding="utf-8")
+        errors, _ = MODULE.validate(self.root)
+        self.assertFalse(errors, errors)
+
+    def test_rejects_updater_sdk_step_without_version(self):
+        workflow = self.root / ".github/workflows/build.yml"
+        workflow.write_text(workflow.read_text() + """
+  unconfigured-updater-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-dotnet@v6
+""", encoding="utf-8")
+        errors, _ = MODULE.validate(self.root)
+        self.assertTrue(any("explicit SDK selection" in error for error in errors), errors)
 
     def test_rejects_reintroduced_net5_sdk(self):
         self.replace(".github/workflows/build.yml", "dotnet-version: '10.0.x'", "dotnet-version: '5.0.x'")
