@@ -1,3 +1,12 @@
+## [4.72.4](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.3...v4.72.4) (2026-11-29)
+
+
+### Bug Fixes
+
+* **ci:** replace .NET 5 release versioning with SDK 10 properties ([5097061](https://github.com/ExtremeFiretop/Reqestra/commit/50970619e084c1c741872aa3761f8d259cc697ce)), closes [#109](https://github.com/ExtremeFiretop/Reqestra/issues/109)
+
+
+
 ## [4.72.3](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.2...v4.72.3) (2026-11-29)
 
 
@@ -279,15 +288,6 @@
 ### Bug Fixes
 
 * **requests:** separate standby from importing ([2420b6d](https://github.com/ExtremeFiretop/Reqestra/commit/2420b6d8bf51968f0b5fb54461413453ee64fe04))
-
-
-
-## [4.68.6](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.5...v4.68.6) (2026-10-11)
-
-
-### Bug Fixes
-
-* **requests:** classify Arr post-processing directly ([6d76b79](https://github.com/ExtremeFiretop/Reqestra/commit/6d76b79786d464c3718d5e9c4754107050267815))
 
 
 
