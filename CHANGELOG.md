@@ -1,3 +1,7 @@
+## [4.72.5](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.4...v4.72.5) (2026-11-29)
+
+
+
 ## [4.72.4](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.3...v4.72.4) (2026-11-29)
 
 
@@ -279,15 +283,6 @@
 ### Bug Fixes
 
 * **navigation:** close mobile menu after selection ([5226d68](https://github.com/ExtremeFiretop/Reqestra/commit/5226d68f75b67a4ffd71d0c4ac66a128ee763b5b))
-
-
-
-## [4.68.7](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.6...v4.68.7) (2026-10-12)
-
-
-### Bug Fixes
-
-* **requests:** separate standby from importing ([2420b6d](https://github.com/ExtremeFiretop/Reqestra/commit/2420b6d8bf51968f0b5fb54461413453ee64fe04))
 
 
 
