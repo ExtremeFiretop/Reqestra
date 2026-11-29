@@ -1,3 +1,12 @@
+## [4.74.1](https://github.com/ExtremeFiretop/Reqestra/compare/v4.74.0...v4.74.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **updater:** test release ([a22253a](https://github.com/ExtremeFiretop/Reqestra/commit/a22253ae3ee101b8652d509d3714f45a68440680))
+
+
+
 # [4.74.0](https://github.com/ExtremeFiretop/Reqestra/compare/v4.73.1...v4.74.0) (2026-11-29)
 
 
@@ -285,16 +294,6 @@
 ### Bug Fixes
 
 * **discover:** normalize recently requested spacing ([13be3f9](https://github.com/ExtremeFiretop/Reqestra/commit/13be3f98fc4107b93c79515085bf0c1a3ad70d28))
-
-
-
-## [4.68.13](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.12...v4.68.13) (2026-10-19)
-
-
-### Bug Fixes
-
-* **discover:** clarify popular and trending headings ([18bb688](https://github.com/ExtremeFiretop/Reqestra/commit/18bb6883e75a393862bffbc5a4852bad1cacfa6d))
-* **discover:** hide empty recently requested results ([573e254](https://github.com/ExtremeFiretop/Reqestra/commit/573e254df10172c4f0a71b251c3887f1c9c3f1b3))
 
 
 
