@@ -9,10 +9,10 @@ jobs:
   build-ui:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions/setup-node@v2
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: NodeModules Cache
         uses: actions/cache@v4
@@ -39,10 +39,16 @@ jobs:
   unit-test:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions/setup-dotnet@v1
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.404'
+          dotnet-version: '10.0.x'
+
+      - name: Check .NET 10 release baseline
+        run: python3 scripts/verify-dotnet10-baseline.py
+
+      - name: Test .NET 10 release baseline guard
+        run: python3 -m unittest discover -s scripts/tests -p "test_*.py"
 
       - name: Nuget Cache
         uses: actions/cache@v4
@@ -70,7 +76,7 @@ jobs:
       tag: ${{ steps.changelog.outputs.tag }}
       version: ${{ steps.changelog.outputs.version }}
      steps:
-       - uses: actions/checkout@v4
+       - uses: actions/checkout@v6
          with:
           fetch-depth: 0
 
@@ -225,11 +231,13 @@ jobs:
             compression: tar
             format: tar.gz
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions/setup-dotnet@v1
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v6
         with:
-          dotnet-version: '10.0.404'
-      - uses: actions/setup-dotnet@v1
+          dotnet-version: '10.0.x'
+      # Temporary legacy runtime for dotnet-setversion release tooling. Do not remove
+      # until the release-versioning tool is replaced and the publish matrix is retested.
+      - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '5.0.x'
 
@@ -248,7 +256,7 @@ jobs:
         working-directory: src
 
       - name: Publish Backend ${{ matrix.os }}
-        run: dotnet publish -c Release -r ${{ matrix.os }} -o "${{ matrix.os }}" --self-contained true -p:PublishSingleFile=true
+        run: dotnet publish Ombi.csproj -c Release -r ${{ matrix.os }} -o "${{ matrix.os }}" --self-contained true -p:PublishSingleFile=true
         working-directory: src/Ombi
 
       - name: Publish Updater ${{ matrix.os }}
@@ -301,7 +309,7 @@ jobs:
     needs: [ publish, unit-test, versioning ]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v2
+      - uses: actions/checkout@v6
 
       - name: Download Artifacts
         id: download
@@ -340,7 +348,7 @@ jobs:
       contents: read
       packages: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
       - name: Docker Meta
         id: meta
