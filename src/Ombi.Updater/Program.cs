@@ -1,59 +1,98 @@
 ﻿using System;
 using System.IO;
+using System.Text.RegularExpressions;
 using CommandLine;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Serilog;
 
 namespace Ombi.Updater
 {
     class Program
     {
-        static void Main(string[] args)
+        static int Main(string[] args)
         {
-            Console.WriteLine(" =======================================");
-            Console.WriteLine("        Starting the Ombi Updater"       );
-            Console.WriteLine(" =======================================");
-
-
             var options = CheckArgs(args);
+            if (options == null || string.IsNullOrWhiteSpace(options.ApplicationPath) ||
+                !Path.IsPathFullyQualified(options.ApplicationPath))
+            {
+                Console.Error.WriteLine("A fully-qualified --applicationPath is required for the updater.");
+                return 2;
+            }
 
-            var serviceCollection = new ServiceCollection();
-            ConfigureServices(serviceCollection);
-
-            // Create service provider
-            var serviceProvider = serviceCollection.BuildServiceProvider();
-
-            // Run app
-            serviceProvider.GetService<IInstaller>().Start(options);
+            try
+            {
+                var serviceCollection = new ServiceCollection();
+                ConfigureServices(serviceCollection, options.ApplicationPath);
+                using var serviceProvider = serviceCollection.BuildServiceProvider();
+                serviceProvider.GetRequiredService<IInstaller>().Start(options);
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex, "Reqestra updater failed");
+                Console.Error.WriteLine("Reqestra updater failed; see the updater log for details.");
+                return 1;
+            }
+            finally
+            {
+                try { RemoveDetachedTask(options); }
+                finally { Log.CloseAndFlush(); }
+            }
         }
 
-        private static void ConfigureServices(IServiceCollection serviceCollection)
+        private static void ConfigureServices(IServiceCollection serviceCollection, string applicationPath)
         {
-            // Add logging
-            //serviceCollection.AddSingleton(new LoggerFactory()
-            //    .AddConsole()
-            //    .AddSerilog()
-            //    .AddDebug());
-            serviceCollection.AddLogging();
-
+            var logDirectory = Path.Combine(applicationPath, "Logs");
+            Directory.CreateDirectory(logDirectory);
             Log.Logger = new LoggerConfiguration()
                 .MinimumLevel.Debug()
-                .WriteTo.File(Path.Combine("Logs", "log.txt"), rollingInterval: RollingInterval.Day)
+                .WriteTo.File(Path.Combine(logDirectory, "updater-.log"),
+                    rollingInterval: RollingInterval.Day)
                 .Enrich.FromLogContext()
                 .CreateLogger();
-            
-            // Build configuration
+            // Connect the ILogger<Installer> instance to the Serilog file sink.
+            serviceCollection.AddLogging(builder => builder.AddSerilog(Log.Logger, dispose: false));
+
             var configuration = new ConfigurationBuilder()
                 .SetBasePath(AppContext.BaseDirectory)
                 .Build();
-
-            // Add access to generic IConfigurationRoot
             serviceCollection.AddSingleton(configuration);
-
-            //// Add services
             serviceCollection.AddTransient<IInstaller, Installer>();
             serviceCollection.AddTransient<IProcessProvider, ProcessProvider>();
+        }
+
+        private static void RemoveDetachedTask(StartupOptions options)
+        {
+            var name = options?.ScheduledTaskName;
+            if (!OperatingSystem.IsWindows() || string.IsNullOrWhiteSpace(name))
+            {
+                return;
+            }
+
+            // Never allow an arbitrary task name from the command line to be deleted.
+            if (!Regex.IsMatch(name, @"\AReqestraUpdater-[0-9a-f]{32}\z",
+                    RegexOptions.CultureInvariant))
+            {
+                Console.Error.WriteLine("Invalid updater task name; refusing task deletion.");
+                return;
+            }
+
+            try
+            {
+                var schedulerType = Type.GetTypeFromProgID("Schedule.Service")
+                    ?? throw new InvalidOperationException("Windows Task Scheduler unavailable.");
+                dynamic scheduler = Activator.CreateInstance(schedulerType);
+                scheduler.Connect();
+                scheduler.GetFolder("\\").DeleteTask(name, 0);
+            }
+            catch (Exception ex)
+            {
+                // The task has no triggers, so if cleanup fails it cannot rerun itself.
+                Log.Warning("Unable to remove one-time updater task ({ErrorType})", ex.GetType().Name);
+                Console.Error.WriteLine("Unable to remove one-time updater task: " + ex.GetType().Name);
+            }
         }
 
         private static StartupOptions CheckArgs(string[] args)
@@ -79,6 +118,8 @@ namespace Ombi.Updater
         public string Storage { get; set; }
         [Option("windowsServiceName", Required = false)]
         public string WindowsServiceName { get; set; }
+        [Option("scheduledTaskName", Required = false)]
+        public string ScheduledTaskName { get; set; }
 
         public bool IsWindowsService => !string.IsNullOrEmpty(WindowsServiceName);
     }

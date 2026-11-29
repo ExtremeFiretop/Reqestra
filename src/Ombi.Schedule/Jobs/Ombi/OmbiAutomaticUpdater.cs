@@ -324,9 +324,21 @@ namespace Ombi.Schedule.Jobs.Ombi
                     //{
                     //    start.Password = settings.Password.ToSecureString();
                     //}
-                    using (var proc = new Process { StartInfo = start })
+                    if (settings.WindowsService)
                     {
-                        proc.Start();
+                        // NSSM kills the entire Reqestra process tree on service stop.
+                        // Use a demand-start Windows task so the updater survives that stop.
+                        WindowsServiceUpdaterLauncher.Launch(start);
+                        Logger.LogInformation(LoggingEvents.Updater,
+                            "Detached Windows service updater was successfully scheduled.");
+                    }
+                    else
+                    {
+                        using var proc = new Process { StartInfo = start };
+                        if (!proc.Start())
+                        {
+                            throw new InvalidOperationException("Unable to launch Reqestra updater.");
+                        }
                     }
 
 

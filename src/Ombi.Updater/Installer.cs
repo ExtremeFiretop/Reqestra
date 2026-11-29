@@ -25,29 +25,49 @@ namespace Ombi.Updater
 
         public void Start(StartupOptions opt)
         {
-            bool stopped = false;
+            if (opt == null)
+            {
+                throw new ArgumentNullException(nameof(opt));
+            }
+
+            if (!_processProvider.Kill(opt))
+            {
+                throw new InvalidOperationException(
+                    "Unable to stop Reqestra; refusing to replace files while it is running.");
+            }
+
+            // Brief pause to ensure file handles are released.
+            Thread.Sleep(2000);
+
             try
             {
-                stopped = _processProvider.Kill(opt);
+                _log.LogInformation("Starting to move the files");
+                MoveFiles(opt);
+                _log.LogInformation("Files replaced successfully");
+                StartOmbi(opt);
             }
             catch (Exception e)
             {
-                _log.LogError(e, "Error stopping Reqestra process/service");
+                _log.LogError(e, "Reqestra update failed after the application was stopped");
+                if (opt.IsWindowsService)
+                {
+                    // Recovery is best effort. This is not a rollback: a copy failure
+                    // could leave mixed binaries, which the updater log must report.
+                    try
+                    {
+                        if (!_processProvider.StartService(opt.WindowsServiceName))
+                        {
+                            _log.LogError("Reqestra service recovery restart failed");
+                        }
+                    }
+                    catch (Exception restartError)
+                    {
+                        _log.LogError(restartError, "Reqestra service recovery restart threw an error");
+                    }
+                }
+
+                throw;
             }
-
-            if (!stopped)
-            {
-                _log.LogError("Couldn't stop the Reqestra process/service, aborting update");
-                return;
-            }
-
-            // Brief pause to ensure file handles are released
-            Thread.Sleep(2000);
-
-            _log.LogInformation("Starting to move the files");
-            MoveFiles(opt);
-            _log.LogInformation("Files replaced successfully");
-            StartOmbi(opt);
         }
 
         private void StartOmbi(StartupOptions options)
@@ -66,7 +86,8 @@ namespace Ombi.Updater
                     _log.LogError(
                         "Reqestra files were updated, but Windows service {ServiceName} could not be restarted",
                         options.WindowsServiceName);
-                    return;
+                    throw new InvalidOperationException(
+                        "Reqestra files were updated but the Windows service did not restart.");
                 }
             }
             else
@@ -97,7 +118,8 @@ namespace Ombi.Updater
             _log.LogDebug($"Working dir: {options.ApplicationPath} (Application Path)");
             _log.LogDebug($"Filename: {Path.Combine(options.ApplicationPath, fileName)}");
             _log.LogDebug($"Startup Args: {startupArgsBuilder.ToString()}");
-            Environment.Exit(0);
+            // Return to Program so updater logs are flushed and the one-time
+            // scheduled task is removed before the updater process exits.
         }
 
         private void MoveFiles(StartupOptions options)
