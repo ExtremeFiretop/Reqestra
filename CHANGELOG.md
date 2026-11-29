@@ -1,3 +1,12 @@
+## [4.73.1](https://github.com/ExtremeFiretop/Reqestra/compare/v4.73.0...v4.73.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **updater:** validate NSSM detached updater with test release ([908d4de](https://github.com/ExtremeFiretop/Reqestra/commit/908d4de880b6bf9460d5e65cc7b71de09c50a3f0))
+
+
+
 # [4.73.0](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.7...v4.73.0) (2026-11-29)
 
 
@@ -280,15 +289,6 @@
 ### Bug Fixes
 
 * **discover:** restore resilient seasonal discovery ([20118ad](https://github.com/ExtremeFiretop/Reqestra/commit/20118ad5bb2042b17a027515ff0d068eca032831))
-
-
-
-## [4.68.11](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.10...v4.68.11) (2026-10-15)
-
-
-### Bug Fixes
-
-* **notifications:** retry transient standard email failures ([19d48f8](https://github.com/ExtremeFiretop/Reqestra/commit/19d48f85931fcc16cadc6b90d8d2934be3dc0000))
 
 
 
