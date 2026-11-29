@@ -86,7 +86,11 @@ describe('UpdateComponent', () => {
   it('should reject installation when settings are unsaved or Test Mode is on', () => {
     const { comp, mockJobService } = createComponent();
     comp.ngOnInit();
-    comp.form.get('processName').setValue('Changed-but-unsaved');
+    const processName = comp.form.get('processName');
+    processName.setValue('Changed-but-unsaved');
+    // setValue() does not mark controls dirty; template user input does.
+    processName.markAsDirty();
+    expect(comp.form.dirty).toBe(true);
     expect(comp.canInstallUpdate).toBe(false);
     comp.installUpdate();
     comp.form.markAsPristine();
