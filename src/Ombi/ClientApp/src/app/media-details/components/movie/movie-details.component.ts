@@ -143,7 +143,7 @@ export class MovieDetailsComponent implements OnInit {
 		this.is4KEnabled = this.featureFacade.is4kEnabled();
 		this.issuesEnabled = this.settingsState.getIssue();
 		this.isAdmin = this.auth.hasRole('admin') || this.auth.hasRole('poweruser');
-		this.canSelectQualityProfile = !this.isAdmin && this.auth.hasRole('SelectQualityProfile');
+		this.canSelectQualityProfile = this.isAdmin || this.auth.hasRole('SelectQualityProfile');
 
 		if (this.isAdmin) {
 			this.showAdvanced = await firstValueFrom(this.radarrService.isRadarrEnabled());
@@ -508,18 +508,15 @@ export class MovieDetailsComponent implements OnInit {
 	}
 
 	public canRetryWithProfile(is4K: boolean): boolean {
-		if (!this.canSelectQualityProfile || !this.movieRequest || !this.movieRequest.requestedUser) {
+		if (!this.canSelectQualityProfile || !this.movieRequest) {
 			return false;
 		}
 
-		const currentUsername = this.auth.claims()?.name;
-		const ownsRequest = !!currentUsername &&
-			this.movieRequest.requestedUser.userName?.toUpperCase() === currentUsername.toUpperCase();
 		const approved = is4K ? this.movieRequest.approved4K : this.movieRequest.approved;
 		const denied = is4K ? this.movieRequest.denied4K : this.movieRequest.denied;
 		const requested = is4K ? this.movieRequest.has4KRequest : true;
 
-		return ownsRequest && requested && approved && !denied;
+		return requested && approved && !denied;
 	}
 
 	public async reProcessRequestWithProfile(is4K: boolean): Promise<void> {

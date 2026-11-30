@@ -54,12 +54,28 @@ function createComponent() {
     mockSettingsState as any,
   );
 
-  return { component, mockSearchService, mockRequestService };
+  return { component, mockSearchService, mockRequestService, mockAuth };
 }
 
 describe('TvDetailsComponent', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  it.each(['admin', 'poweruser'])('allows %s to select and retry TV profiles without an extra role', async (role) => {
+    const { component, mockAuth } = createComponent();
+    mockAuth.hasRole.mockImplementation((requested: string) => requested === role);
+    await component.ngOnInit();
+    expect(component.isAdmin).toBe(true);
+    expect(component.canSelectQualityProfile).toBe(true);
+  });
+
+  it('allows a non-admin TV user with SelectQualityProfile', async () => {
+    const { component, mockAuth } = createComponent();
+    mockAuth.hasRole.mockImplementation((role: string) => role === 'SelectQualityProfile');
+    await component.ngOnInit();
+    expect(component.isAdmin).toBe(false);
+    expect(component.canSelectQualityProfile).toBe(true);
   });
 
   it('shows the unavailable metadata state when the TV lookup returns null', async () => {

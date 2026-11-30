@@ -89,13 +89,14 @@
 
 					<!-- 4K request status -->
 					<ng-container *ngIf="is4KEnabled">
+						<!-- Profile retry is separately authorized from creating 4K requests. -->
+						<button *ngIf="canRetryWithProfile(true)" class="action-btn action-btn--secondary" (click)="reProcessRequestWithProfile(true)">
+							<i class="fas fa-sync"></i> Change Profile &amp; Search Again
+						</button>
 						<span *permission="roleName4k">
 							<span *ngIf="movie.available4K" class="action-btn action-btn--success">
 								<i class="fas fa-check"></i> {{ 'Common.Available4K' | translate }}
 							</span>
-							<button *ngIf="canRetryWithProfile(true)" class="action-btn action-btn--secondary" (click)="reProcessRequestWithProfile(true)">
-								<i class="fas fa-sync"></i> Change Profile &amp; Search Again
-							</button>
 							<ng-container *ngIf="!movie.available4K">
 								<ng-container *ngIf="movie.has4KRequest || movie.approved4K; else notRequestedBtn4K">
 									<span *ngIf="movieRequest && !movieRequest.denied4K" class="action-btn action-btn--warning">

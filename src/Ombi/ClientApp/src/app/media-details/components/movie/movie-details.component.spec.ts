@@ -129,6 +129,7 @@ describe('MovieDetailsComponent', () => {
       }));
       await comp.ngOnInit();
       expect(comp.isAdmin).toBe(true);
+      expect(comp.canSelectQualityProfile).toBe(true);
     });
 
     it('should set isAdmin true when user has poweruser role', async () => {
@@ -143,6 +144,57 @@ describe('MovieDetailsComponent', () => {
       }));
       await comp.ngOnInit();
       expect(comp.isAdmin).toBe(true);
+      expect(comp.canSelectQualityProfile).toBe(true);
+    });
+  });
+
+  describe('profile-retry permissions', () => {
+    it('grants the selector role to a non-privileged user on initialization', async () => {
+      const { comp, mockAuth, mockSearchService } = createComponent();
+      mockAuth.hasRole.mockImplementation((role: string) => role === 'SelectQualityProfile');
+      mockSearchService.getFullMovieDetails.mockReturnValue(of({
+        posterPath: '/poster.jpg', credits: { crew: [] }, requestId: 0, backdropPath: null,
+      }));
+      await comp.ngOnInit();
+      expect(comp.isAdmin).toBe(false);
+      expect(comp.canSelectQualityProfile).toBe(true);
+    });
+
+    it('allows a selector to retry an approved movie requested by someone else', async () => {
+      const { comp, mockRequestService2, mockDialog } = createComponent();
+      comp.canSelectQualityProfile = true;
+      comp.movieRequest = {
+        id: 52, approved: true, denied: false, available: true,
+        qualityOverride: 3, requestedUser: { userName: 'another-person' },
+      } as any;
+      mockDialog.open.mockReturnValue({ afterClosed: () => of({ profileId: 7 }) });
+      expect(comp.canRetryWithProfile(false)).toBe(true);
+      await comp.reProcessRequestWithProfile(false);
+      expect(mockRequestService2.reprocessRequest).toHaveBeenCalledWith(52, RequestType.movie, false, 7);
+      expect(comp.movieRequest.qualityOverride).toBe(7);
+    });
+
+    it('allows a selector to retry an approved 4K movie requested by someone else', () => {
+      const { comp } = createComponent();
+      comp.canSelectQualityProfile = true;
+      comp.movieRequest = {
+        id: 53, approved4K: true, denied4K: false, has4KRequest: true,
+        requestedUser: { userName: 'another-person' },
+      } as any;
+      expect(comp.canRetryWithProfile(true)).toBe(true);
+    });
+
+    it('does not offer retry to users without profile permission or for pending/denied requests', () => {
+      const { comp } = createComponent();
+      comp.movieRequest = { id: 54, approved: true, denied: false } as any;
+      expect(comp.canRetryWithProfile(false)).toBe(false);
+      comp.canSelectQualityProfile = true;
+      expect(comp.canRetryWithProfile(false)).toBe(true);
+      comp.movieRequest.approved = false;
+      expect(comp.canRetryWithProfile(false)).toBe(false);
+      comp.movieRequest.approved = true;
+      comp.movieRequest.denied = true;
+      expect(comp.canRetryWithProfile(false)).toBe(false);
     });
   });
 

@@ -116,7 +116,7 @@ export class TvDetailsComponent implements OnInit {
 
         this.issuesEnabled = this.settingsState.getIssue();
         this.isAdmin = this.auth.hasRole("admin") || this.auth.hasRole("poweruser");
-        this.canSelectQualityProfile = !this.isAdmin && this.auth.hasRole("SelectQualityProfile");
+        this.canSelectQualityProfile = this.isAdmin || this.auth.hasRole("SelectQualityProfile");
         this.manageOwnRequests = this.auth.hasRole('ManageOwnRequests');
 
         if (this.isAdmin) {

@@ -11,7 +11,6 @@ import { TranslateModule, TranslateService } from "@ngx-translate/core";
 import { OmbiDatePipe } from "../../../../../pipes/OmbiDatePipe";
 import { MatButtonModule } from "@angular/material/button";
 import { firstValueFrom } from "rxjs";
-import { AuthService } from "../../../../../auth/auth.service";
 import { QualityProfileRequestDialogComponent } from "../../../../../shared/quality-profile-request-dialog/quality-profile-request-dialog.component";
 
 @Component({
@@ -40,8 +39,7 @@ export class TvRequestsPanelComponent {
         private readonly requestService2: RequestServiceV2,
         private readonly messageService: MessageService,
         public dialog: MatDialog,
-        private readonly translateService: TranslateService,
-        private readonly auth: AuthService
+        private readonly translateService: TranslateService
     ) {}
 
     public isExpanded(request: IChildRequests): boolean {
@@ -187,10 +185,7 @@ export class TvRequestsPanelComponent {
     }
 
     public canRetryWithProfile(request: IChildRequests): boolean {
-        const currentUsername = this.auth.claims()?.name;
-        const ownsRequest = !!currentUsername &&
-            request.requestedUser?.userName?.toUpperCase() === currentUsername.toUpperCase();
-        return this.canSelectQualityProfile && ownsRequest && request.approved && !request.denied;
+        return this.canSelectQualityProfile && !!request && request.approved && !request.denied;
     }
 
     public async reProcessRequestWithProfile(request: IChildRequests): Promise<void> {

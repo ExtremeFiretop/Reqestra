@@ -136,6 +136,11 @@
     }
 }
 
+// A permitted profile retry remains discoverable even on collapsed request cards.
+.request-profile-retry {
+    padding: 0 20px 14px;
+}
+
 // --- Request Body ---
 .request-body {
     border-top: 1px solid rgba(255, 255, 255, 0.06);

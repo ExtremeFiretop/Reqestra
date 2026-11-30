@@ -175,6 +175,13 @@ namespace Ombi.Core.Engine
                     IsAdmin = true
                 };
             }
+            // Profile selection is a trusted cross-request capability, even when ordinary
+            // requests are hidden. Do not incorrectly classify profile selectors as admins:
+            // this only permits reading other requests, not elevated admin-only filtering.
+            if (await IsInRole(OmbiRoles.SelectQualityProfile))
+            {
+                return new HideResult { UserId = user.Id, Hide = false };
+            }
             var settings = await Cache.GetOrAddAsync(CacheKeys.OmbiSettings, () => OmbiSettings.GetSettingsAsync());
             var result = new HideResult
             {

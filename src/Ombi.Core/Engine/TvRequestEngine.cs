@@ -1300,11 +1300,9 @@ namespace Ombi.Core.Engine
 
             if (!isPrivileged)
             {
-                var user = await GetUser();
-                var canSelectQualityProfile = await UserManager.IsInRoleAsync(user, OmbiRoles.SelectQualityProfile);
-                var ownsRequest = string.Equals(request.RequestedUserId, user?.Id, StringComparison.Ordinal);
+                var canSelectQualityProfile = await IsInRole(OmbiRoles.SelectQualityProfile);
 
-                if (!canSelectQualityProfile || !ownsRequest || !qualityProfileId.HasValue ||
+                if (!canSelectQualityProfile || !qualityProfileId.HasValue ||
                     qualityProfileId.Value < 0 || !request.Approved || request.Denied == true)
                 {
                     return new RequestEngineResult

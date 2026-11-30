@@ -441,7 +441,7 @@ namespace Ombi.Core.Tests.Engine
         }
 
         [Test]
-        public async Task ReProcessRequest_ProfileUserCannotRetryAnotherUsersTvRequest()
+        public async Task ReProcessRequest_ProfileUserCanRetryAnotherUsersTvRequest()
         {
             var mocker = new AutoMocker();
             var user = new OmbiUser { Id = "owner-1", UserName = "owner" };
@@ -478,6 +478,55 @@ namespace Ombi.Core.Tests.Engine
             mocker.Use(currentUser.Object);
             mocker.Use(userManager.Object);
             mocker.Use(requestService.Object);
+            tvRepository.Setup(x => x.UpdateChild(request)).Returns(Task.CompletedTask);
+            mocker.GetMock<IQualityProfileSelectionService>()
+                .Setup(x => x.IsValidSonarrProfile(9)).ReturnsAsync(true);
+            mocker.GetMock<IRuleEvaluator>()
+                .Setup(x => x.StartSpecificRules(request, SpecificRules.CanSendNotification, string.Empty))
+                .ReturnsAsync(new RuleResult { Success = false });
+            mocker.GetMock<ITvSender>()
+                .Setup(x => x.Send(request))
+                .ReturnsAsync(new SenderResult { Success = true, Sent = true });
+            mocker.GetMock<IRepository<RequestQueue>>()
+                .Setup(x => x.GetAll())
+                .Returns(new List<RequestQueue>().AsQueryable().BuildMock());
+
+            var subject = mocker.CreateInstance<TvRequestEngine>();
+            var result = await subject.ReProcessRequest(request.Id, false, CancellationToken.None, 9);
+
+            Assert.That(result.Result, Is.True);
+            Assert.That(request.QualityOverride, Is.EqualTo(9));
+            Assert.That(parent.QualityOverride, Is.EqualTo(9));
+            tvRepository.Verify(x => x.UpdateChild(request), Times.Once);
+            mocker.GetMock<ITvSender>().Verify(x => x.Send(request), Times.Once);
+        }
+
+        [Test]
+        public async Task ReProcessRequest_WithoutProfilePermission_CannotRetryAnotherUsersTvRequest()
+        {
+            var mocker = new AutoMocker();
+            var user = new OmbiUser { Id = "no-profile-user", UserName = "regular" };
+            var userManager = MockHelper.MockUserManager(new List<OmbiUser> { user });
+            userManager.Setup(x => x.IsInRoleAsync(user, It.IsAny<string>())).ReturnsAsync(false);
+            var currentUser = new Mock<ICurrentUser>();
+            currentUser.Setup(x => x.Username).Returns("regular");
+            currentUser.Setup(x => x.GetUser()).ReturnsAsync(user);
+
+            var parent = new TvRequests { Id = 60, QualityOverride = 3 };
+            var request = new ChildRequests
+            {
+                Id = 61, RequestedUserId = "someone-else", Approved = true,
+                QualityOverride = 3, ParentRequest = parent, ParentRequestId = parent.Id,
+                SeasonRequests = new List<SeasonRequests>()
+            };
+            var repo = new Mock<ITvRequestRepository>();
+            repo.Setup(x => x.GetChild())
+                .Returns(new List<ChildRequests> { request }.AsQueryable().BuildMock());
+            var requestService = new Mock<IRequestServiceMain>();
+            requestService.Setup(x => x.TvRequestService).Returns(repo.Object);
+            mocker.Use(currentUser.Object);
+            mocker.Use(userManager.Object);
+            mocker.Use(requestService.Object);
 
             var subject = mocker.CreateInstance<TvRequestEngine>();
             var result = await subject.ReProcessRequest(request.Id, false, CancellationToken.None, 9);
@@ -486,7 +535,7 @@ namespace Ombi.Core.Tests.Engine
             Assert.That(result.ErrorCode, Is.EqualTo(ErrorCode.NoPermissions));
             Assert.That(request.QualityOverride, Is.EqualTo(3));
             Assert.That(parent.QualityOverride, Is.EqualTo(3));
-            tvRepository.Verify(x => x.UpdateChild(It.IsAny<ChildRequests>()), Times.Never);
+            repo.Verify(x => x.UpdateChild(It.IsAny<ChildRequests>()), Times.Never);
             mocker.GetMock<ITvSender>().Verify(x => x.Send(It.IsAny<ChildRequests>()), Times.Never);
         }
 
