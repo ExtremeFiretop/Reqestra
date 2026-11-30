@@ -18,6 +18,8 @@ using Ombi.Api.External.ExternalApis.TheMovieDb;
 using TvExternals = Ombi.Api.External.ExternalApis.TheMovieDb.Models.TvExternals;
 using Ombi.Controllers.V2;
 using Ombi.Core.Settings;
+using Ombi.Core.Services;
+using Ombi.Core.Engine;
 using Ombi.Helpers;
 using Ombi.Settings.Settings.Models.External;
 using Ombi.Store.Entities.Requests;
@@ -34,6 +36,7 @@ namespace Ombi.Tests
         private Mock<IMovieDbApi> _tmdb;
         private Mock<IMovieRequestRepository> _movies;
         private Mock<ITvRequestRepository> _tv;
+        private Mock<IProfileSearchRequestRecorder> _recorder;
         private Mock<ISettingsService<RadarrSettings>> _radarrSettings;
         private Mock<ISettingsService<Radarr4KSettings>> _radarr4KSettings;
         private Mock<ISettingsService<SonarrSettings>> _sonarrSettings;
@@ -53,6 +56,13 @@ namespace Ombi.Tests
             _tmdb = new Mock<IMovieDbApi>();
             _movies = new Mock<IMovieRequestRepository>();
             _tv = new Mock<ITvRequestRepository>();
+            _recorder = new Mock<IProfileSearchRequestRecorder>();
+            _recorder.Setup(x => x.PrepareMovie(It.IsAny<int>(), It.IsAny<bool>(), It.IsAny<int>()))
+                .ReturnsAsync(new ProfileSearchRequestPlan { Movie = new MovieRequests { RequestedUserId = "tester-id" } });
+            _recorder.Setup(x => x.PrepareTv(It.IsAny<int>(), It.IsAny<SonarrSeries>(), It.IsAny<IReadOnlyCollection<Episode>>(), It.IsAny<int>()))
+                .ReturnsAsync(new ProfileSearchRequestPlan { Child = new ChildRequests { RequestedUserId = "tester-id" } });
+            _recorder.Setup(x => x.Record(It.IsAny<ProfileSearchRequestPlan>()))
+                .ReturnsAsync(new RequestEngineResult { Result = true, RequestId = 42 });
             _radarrSettings = new Mock<ISettingsService<RadarrSettings>>();
             _radarr4KSettings = new Mock<ISettingsService<Radarr4KSettings>>();
             _sonarrSettings = new Mock<ISettingsService<SonarrSettings>>();
@@ -84,7 +94,7 @@ namespace Ombi.Tests
             _sonarr.Setup(x => x.GetProfiles(It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(new[] { new SonarrProfile { id = 7 }, new SonarrProfile { id = 8 } });
             _sonarr.Setup(x => x.UpdateSeries(It.IsAny<SonarrSeries>(), It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync((SonarrSeries m, string k, string u) => m);
             _sonarr.Setup(x => x.EpisodeSearch(It.IsAny<int[]>(), It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(true);
-            _controller = new ProfileSearchController(_radarr.Object, _sonarr.Object, _tmdb.Object, _radarrSettings.Object, _radarr4KSettings.Object, _sonarrSettings.Object, _movies.Object, _tv.Object, NullLogger<ProfileSearchController>.Instance);
+            _controller = new ProfileSearchController(_radarr.Object, _sonarr.Object, _tmdb.Object, _radarrSettings.Object, _radarr4KSettings.Object, _sonarrSettings.Object, _movies.Object, _tv.Object, NullLogger<ProfileSearchController>.Instance, _recorder.Object);
             SetRoles(OmbiRoles.SelectQualityProfile);
         }
 
@@ -101,7 +111,11 @@ namespace Ombi.Tests
         public async Task ManagedMovie_NoRequest_ChangesProfileAndSearches(string role)
         {
             SetRoles(role);
-            Assert.That((await _controller.SearchMovie(10, false, 7)).Result, Is.True);
+            var result = await _controller.SearchMovie(10, false, 7);
+            Assert.That(result.Result, Is.True);
+            Assert.That(result.RequestId, Is.EqualTo(42));
+            _recorder.Verify(x => x.PrepareMovie(10, false, 7), Times.Once);
+            _recorder.Verify(x => x.Record(It.Is<ProfileSearchRequestPlan>(p => p.Movie.RequestedUserId == "tester-id")), Times.Once);
             Assert.That(_movie.path, Is.EqualTo("/media/movie"));
             _radarr.Verify(x => x.UpdateMovie(It.Is<MovieResponse>(m => m.qualityProfileId == 7 && m.monitored), "normal", _normal.FullUri), Times.Once);
             _radarr.Verify(x => x.MovieSearch(It.Is<int[]>(ids => ids.SequenceEqual(new[] { 101 })), "normal", _normal.FullUri), Times.Once);
@@ -113,6 +127,7 @@ namespace Ombi.Tests
             Assert.That((await _controller.SearchMovie(10, true, 0)).Result, Is.True);
             _radarr.Verify(x => x.UpdateMovie(It.Is<MovieResponse>(m => m.qualityProfileId == 8), "4k", _fourK.FullUri), Times.Once);
             _radarr.Verify(x => x.GetMoviesForCleanup("normal", It.IsAny<string>()), Times.Never);
+            _recorder.Verify(x => x.PrepareMovie(10, true, 8), Times.Once);
         }
 
         [TestCase("RequestMovie")]
@@ -164,6 +179,8 @@ namespace Ombi.Tests
             _sonarr.Verify(x => x.UpdateSeries(It.Is<SonarrSeries>(s => s.qualityProfileId == 7 && s.monitored), "tv", _seriesSettings.FullUri), Times.Once);
             _sonarr.Verify(x => x.EpisodeSearch(It.Is<int[]>(ids => ids.SequenceEqual(expected)), "tv", _seriesSettings.FullUri), Times.Once);
             Assert.That(_episodes[1].monitored, Is.False);
+            _recorder.Verify(x => x.PrepareTv(20, _series, It.Is<IReadOnlyCollection<Episode>>(e => e.Select(v => v.id).SequenceEqual(expected)), 7), Times.Once);
+            _recorder.Verify(x => x.Record(It.IsAny<ProfileSearchRequestPlan>()), Times.Once);
         }
 
         [Test]
@@ -197,6 +214,36 @@ namespace Ombi.Tests
             Assert.That((await _controller.SearchMovie(10, false, 7)).Result, Is.False);
             _sonarr.Setup(x => x.EpisodeSearch(It.IsAny<int[]>(), It.IsAny<string>(), It.IsAny<string>())).ReturnsAsync(false);
             Assert.That((await _controller.SearchTv(20, 7)).Result, Is.False);
+            _recorder.Verify(x => x.Record(It.IsAny<ProfileSearchRequestPlan>()), Times.Never);
+        }
+
+        [Test]
+        public async Task FailedPreparationDoesNotChangeProfileOrSubmitSearch()
+        {
+            _recorder.Setup(x => x.PrepareMovie(10, false, 7)).ReturnsAsync(new ProfileSearchRequestPlan { Error = "Quota exceeded" });
+            Assert.That((await _controller.SearchMovie(10, false, 7)).ErrorMessage, Is.EqualTo("Quota exceeded"));
+            _radarr.Verify(x => x.UpdateMovie(It.IsAny<MovieResponse>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+            _radarr.Verify(x => x.MovieSearch(It.IsAny<int[]>(), It.IsAny<string>(), It.IsAny<string>()), Times.Never);
+            _recorder.Verify(x => x.Record(It.IsAny<ProfileSearchRequestPlan>()), Times.Never);
+        }
+
+        [Test]
+        public async Task AcceptedSearchWithFailedRecordReportsPartialFailure()
+        {
+            _recorder.Setup(x => x.Record(It.IsAny<ProfileSearchRequestPlan>())).ThrowsAsync(new System.InvalidOperationException());
+            var result = await _controller.SearchMovie(10, false, 7);
+            Assert.That(result.Result, Is.False);
+            Assert.That(result.ErrorMessage, Does.Contain("Arr accepted the search"));
+            _radarr.Verify(x => x.MovieSearch(It.IsAny<int[]>(), It.IsAny<string>(), It.IsAny<string>()), Times.Once);
+        }
+
+        [Test]
+        public async Task TvWithExistingApprovedRequestDoesNotCreateAnother()
+        {
+            var child = new ChildRequests { Id = 1, Approved = true, ParentRequest = new TvRequests { ExternalProviderId = 20, TvDbId = 200 } };
+            _tv.Setup(x => x.GetChild()).Returns(new List<ChildRequests> { child }.AsQueryable().BuildMock());
+            Assert.That((await _controller.SearchTv(20, 7)).Result, Is.True);
+            _recorder.Verify(x => x.Record(It.IsAny<ProfileSearchRequestPlan>()), Times.Never);
         }
     }
 }

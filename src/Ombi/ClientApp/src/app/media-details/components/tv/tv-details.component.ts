@@ -201,8 +201,13 @@ export class TvDetailsComponent implements OnInit {
             if (!selection || selection.profileId == null || selection.profileId < 0 || this.tv !== tv) return;
             const result = await firstValueFrom(this.requestService2.searchManagedTv(tv.id, selection.profileId,
                 selection.seasonNumber, selection.episodeNumber));
-            if (result.result) this.messageService.send(result.message || "Sonarr accepted the profile search.");
-            else this.messageService.sendRequestEngineResultError(result);
+            if (result.result) {
+                this.messageService.send(result.message || "Sonarr accepted the profile search.");
+                if (result.requestId && this.tv === tv) {
+                    try { await this.load(); }
+                    catch { this.messageService.send("Request saved. Reload this page to see its details."); }
+                }
+            } else this.messageService.sendRequestEngineResultError(result);
         } catch {
             this.messageService.send("Profile search could not be confirmed. Check Sonarr before retrying.");
         } finally {

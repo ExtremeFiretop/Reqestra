@@ -577,6 +577,18 @@ export class MovieDetailsComponent implements OnInit {
 					else request.qualityOverride = profileSelection.profileId;
 				}
 				this.messageService.send(result.message ? result.message : this.translate.instant('Requests.SuccessfullyReprocessed'), 'Ok');
+				if (!request && result.requestId && this.movie === movie) {
+					movie.requestId = result.requestId;
+					this.hasRequest = true;
+					if (is4K) movie.has4KRequest = true;
+					else movie.requested = true;
+					try {
+						const created = await this.requestService.getMovieRequest(result.requestId);
+						if (this.movie === movie) this.movieRequest = created;
+					} catch {
+						this.messageService.send('Request saved. Reload this page to see its details.');
+					}
+				}
 			} else {
 				this.messageService.sendRequestEngineResultError(result);
 			}

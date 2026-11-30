@@ -12,14 +12,15 @@ using Ombi.Api.External.ExternalApis.Sonarr.Models;
 using Ombi.Api.External.ExternalApis.TheMovieDb;
 using Ombi.Core.Engine;
 using Ombi.Core.Settings;
+using Ombi.Core.Services;
 using Ombi.Helpers;
 using Ombi.Settings.Settings.Models.External;
 using Ombi.Store.Repository.Requests;
 
 namespace Ombi.Controllers.V2
 {
-    // Provider IDs, not request IDs. Never create a request, register a library item,
-    // move a file, or delete media through this endpoint.
+    // Provider IDs, not request IDs. Record a personal request only after a validated
+    // search is accepted. Never register a library item, move a file, or delete media.
     [Authorize(Roles = OmbiRoles.Admin + "," + OmbiRoles.PowerUser + "," + OmbiRoles.SelectQualityProfile)]
     public class ProfileSearchController : V2Controller
     {
@@ -32,11 +33,12 @@ namespace Ombi.Controllers.V2
         private readonly IMovieRequestRepository _movies;
         private readonly ITvRequestRepository _tv;
         private readonly ILogger<ProfileSearchController> _logger;
+        private readonly IProfileSearchRequestRecorder _recorder;
 
         public ProfileSearchController(IRadarrV3Api radarr, ISonarrV3Api sonarr, IMovieDbApi tmdb,
             ISettingsService<RadarrSettings> radarrSettings, ISettingsService<Radarr4KSettings> radarr4KSettings,
             ISettingsService<SonarrSettings> sonarrSettings, IMovieRequestRepository movies,
-            ITvRequestRepository tv, ILogger<ProfileSearchController> logger)
+            ITvRequestRepository tv, ILogger<ProfileSearchController> logger, IProfileSearchRequestRecorder recorder)
         {
             _radarr = radarr;
             _sonarr = sonarr;
@@ -47,6 +49,7 @@ namespace Ombi.Controllers.V2
             _movies = movies;
             _tv = tv;
             _logger = logger;
+            _recorder = recorder;
         }
 
         private bool CanSearch => User.Identity?.IsAuthenticated == true && !User.IsInRole(OmbiRoles.Disabled) &&
@@ -143,6 +146,16 @@ namespace Ombi.Controllers.V2
             }
         }
 
+        private async Task<RequestEngineResult> RecordAcceptedSearch(ProfileSearchRequestPlan plan)
+        {
+            try { return await _recorder.Record(plan); }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Arr accepted a profile search but the personal request could not be confirmed");
+                return Fail("Arr accepted the search, but the personal request could not be confirmed. Check Requests and Arr before retrying.");
+            }
+        }
+
         [HttpPost("movie/{tmdbId:int}/{is4K:bool}")]
         public async Task<RequestEngineResult> SearchMovie(int tmdbId, bool is4K, [FromQuery] int? qualityProfileId)
         {
@@ -170,6 +183,11 @@ namespace Ombi.Controllers.V2
                     return Fail("The configured default Radarr profile is invalid.");
                 if (profile <= 0 || (await _radarr.GetProfiles(settings.ApiKey, settings.FullUri))?.Any(x => x != null && x.id == profile) != true)
                     return Fail("The selected Radarr profile is no longer available.");
+                // The movie table shares a single owner between standard and 4K variants.
+                // Do not invent a second row or reassign the other variant's owner.
+                var plan = existing == null ? await _recorder.PrepareMovie(tmdbId, is4K, profile) : null;
+                if (plan?.Error != null) return Fail(plan.Error);
+                if (existing == null && plan?.Movie == null) return Fail("A personal movie request could not be prepared.");
                 CancellationToken.ThrowIfCancellationRequested();
                 if (movie.qualityProfileId != profile)
                 {
@@ -181,7 +199,7 @@ namespace Ombi.Controllers.V2
                 if (!await _radarr.MovieSearch(new[] { movie.id }, settings.ApiKey, settings.FullUri))
                     return Fail("Radarr did not accept the search. The profile may already have changed; check Radarr before retrying.");
                 _logger.LogInformation("Media-level Radarr profile search for TMDB {TmdbId} (4K: {Is4K}, profile {ProfileId}) by {User}", tmdbId, is4K, profile, User.Identity.Name);
-                return Success("Radarr accepted the profile and search command.");
+                return plan == null ? Success("Radarr accepted the profile and search command; an existing movie record was retained.") : await RecordAcceptedSearch(plan);
             }
             catch (Exception ex)
             {
@@ -231,6 +249,11 @@ namespace Ombi.Controllers.V2
                 if (episodes == null || episodes.Count == 0 || (episodeNumber.HasValue && episodes.Count != 1))
                     return Fail("No unique eligible monitored episode scope was found in Sonarr.");
                 var ids = episodes.Select(x => x.id).Distinct().ToArray();
+                var hasRequest = await _tv.GetChild().AnyAsync(x => x.ParentRequest.ExternalProviderId == tmdbId ||
+                    x.ParentRequest.TvDbId == series.tvdbId, CancellationToken);
+                var plan = hasRequest ? null : await _recorder.PrepareTv(tmdbId, series, episodes, profile);
+                if (plan?.Error != null) return Fail(plan.Error);
+                if (!hasRequest && plan?.Child == null) return Fail("A personal TV request could not be prepared.");
                 CancellationToken.ThrowIfCancellationRequested();
                 if (series.qualityProfileId != profile)
                 {
@@ -242,7 +265,7 @@ namespace Ombi.Controllers.V2
                 if (!await _sonarr.EpisodeSearch(ids, settings.ApiKey, settings.FullUri))
                     return Fail("Sonarr did not accept the search. The series profile may already have changed; check Sonarr before retrying.");
                 _logger.LogInformation("Media-level Sonarr profile search for TMDB {TmdbId}, profile {ProfileId}, {Count} episodes by {User}", tmdbId, profile, ids.Length, User.Identity.Name);
-                return Success("Sonarr accepted the series profile and search command for the selected monitored episodes.");
+                return plan == null ? Success("Sonarr accepted the series profile and search command; existing requests were retained.") : await RecordAcceptedSearch(plan);
             }
             catch (Exception ex)
             {
