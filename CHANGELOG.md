@@ -1,3 +1,12 @@
+## [4.74.2](https://github.com/ExtremeFiretop/Reqestra/compare/v4.74.1...v4.74.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* Correct profile retry permissions for Admin, PowerUser and cross-user requests ([#63](https://github.com/ExtremeFiretop/Reqestra/issues/63)) ([127a6ac](https://github.com/ExtremeFiretop/Reqestra/commit/127a6acf141585b921641a8356fbea841ee978a5))
+
+
+
 ## [4.74.1](https://github.com/ExtremeFiretop/Reqestra/compare/v4.74.0...v4.74.1) (2026-11-29)
 
 
@@ -285,15 +294,6 @@
 ### Bug Fixes
 
 * **discover:** use responsive carousel slot sizing ([2543e8a](https://github.com/ExtremeFiretop/Reqestra/commit/2543e8af781bd4ad6241a640ae5d88f6f06600ef)), closes [#86](https://github.com/ExtremeFiretop/Reqestra/issues/86)
-
-
-
-## [4.68.14](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.13...v4.68.14) (2026-10-19)
-
-
-### Bug Fixes
-
-* **discover:** normalize recently requested spacing ([13be3f9](https://github.com/ExtremeFiretop/Reqestra/commit/13be3f98fc4107b93c79515085bf0c1a3ad70d28))
 
 
 
