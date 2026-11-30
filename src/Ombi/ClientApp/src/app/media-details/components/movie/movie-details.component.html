@@ -65,8 +65,8 @@
 						<i class="fas fa-check"></i> {{ 'Common.Available' | translate }}
 					</span>
 
-					<!-- Profile search stays available for owned approved requests, including available/downloading media -->
-					<button *ngIf="canRetryWithProfile(false)" class="action-btn action-btn--secondary" (click)="reProcessRequestWithProfile(false)">
+					<!-- Profile search supports approved requests and managed media without a request. -->
+					<button *ngIf="canRetryWithProfile(false)" class="action-btn action-btn--secondary" [disabled]="profileSearchBusy" (click)="reProcessRequestWithProfile(false)">
 						<i class="fas fa-sync"></i> Change Profile &amp; Search Again
 					</button>
 
@@ -90,8 +90,8 @@
 					<!-- 4K request status -->
 					<ng-container *ngIf="is4KEnabled">
 						<!-- Profile retry is separately authorized from creating 4K requests. -->
-						<button *ngIf="canRetryWithProfile(true)" class="action-btn action-btn--secondary" (click)="reProcessRequestWithProfile(true)">
-							<i class="fas fa-sync"></i> Change Profile &amp; Search Again
+						<button *ngIf="canRetryWithProfile(true)" class="action-btn action-btn--secondary" [disabled]="profileSearchBusy" (click)="reProcessRequestWithProfile(true)">
+							<i class="fas fa-sync"></i> Change 4K Profile &amp; Search Again
 						</button>
 						<span *permission="roleName4k">
 							<span *ngIf="movie.available4K" class="action-btn action-btn--success">

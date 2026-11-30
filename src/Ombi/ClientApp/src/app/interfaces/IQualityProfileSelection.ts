@@ -5,4 +5,6 @@ export interface IQualityProfileOption {
 
 export interface IQualityProfileRequestDialogResult {
     profileId?: number;
+    seasonNumber?: number;
+    episodeNumber?: number;
 }

@@ -40,6 +40,8 @@ function createComponent() {
   const mockRequestService2 = {
     updateMovieAdvancedOptions: vi.fn().mockReturnValue(of({})),
     reprocessRequest: vi.fn().mockReturnValue(of({ result: true, message: 'Reprocessed' })),
+    searchManagedMovie: vi.fn().mockReturnValue(of({ result: true, message: 'Accepted' })),
+    isMovieManagedForProfileSearch: vi.fn().mockReturnValue(of(false)),
   };
   const mockRadarrService = {
     isRadarrEnabled: vi.fn().mockReturnValue(of(false)),
@@ -182,6 +184,33 @@ describe('MovieDetailsComponent', () => {
         requestedUser: { userName: 'another-person' },
       } as any;
       expect(comp.canRetryWithProfile(true)).toBe(true);
+    });
+
+    it('allows available movies without a request and sends the TMDB id, not a request id', async () => {
+      const { comp, mockDialog, mockRequestService2 } = createComponent();
+      comp.canSelectQualityProfile = true;
+      comp.movie = { id: 550, available: true, requestId: 0 } as any;
+      mockDialog.open.mockReturnValue({ afterClosed: () => of({ profileId: 7 }) });
+      expect(comp.canRetryWithProfile(false)).toBe(true);
+      await comp.reProcessRequestWithProfile(false);
+      expect(mockRequestService2.searchManagedMovie).toHaveBeenCalledWith(550, false, 7);
+      expect(mockRequestService2.reprocessRequest).not.toHaveBeenCalled();
+    });
+
+    it('offers 4K separately and never treats an unloaded existing request as absent', () => {
+      const { comp } = createComponent();
+      comp.canSelectQualityProfile = true;
+      comp.movie = { id: 550, available4K: true, requestId: 0 } as any;
+      expect(comp.canRetryWithProfile(false)).toBe(false);
+      expect(comp.canRetryWithProfile(true)).toBe(true);
+      comp.movie.requestId = 12;
+      expect(comp.canRetryWithProfile(true)).toBe(false);
+    });
+
+    it('does not offer available unrequested media to an unauthorized user', () => {
+      const { comp } = createComponent();
+      comp.movie = { id: 550, available: true, requestId: 0 } as any;
+      expect(comp.canRetryWithProfile(false)).toBe(false);
     });
 
     it('does not offer retry to users without profile permission or for pending/denied requests', () => {

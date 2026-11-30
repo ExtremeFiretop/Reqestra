@@ -24,11 +24,16 @@ function createComponent() {
   };
   const mockMessageService = {
     send: vi.fn(),
+    sendRequestEngineResultError: vi.fn(),
   };
   const mockRequestService = {
     getChildRequests: vi.fn().mockReturnValue(of([])),
   };
-  const mockRequestService2 = {};
+  const mockRequestService2 = {
+    isTvManagedForProfileSearch: vi.fn().mockReturnValue(of(false)),
+    getTvProfileSearchScope: vi.fn().mockReturnValue(of([{ seasonNumber: 1, episodeNumber: 2, title: 'Episode' }])),
+    searchManagedTv: vi.fn().mockReturnValue(of({ result: true, message: 'Accepted' })),
+  };
   const mockAuth = {
     hasRole: vi.fn().mockReturnValue(false),
   };
@@ -54,7 +59,7 @@ function createComponent() {
     mockSettingsState as any,
   );
 
-  return { component, mockSearchService, mockRequestService, mockAuth };
+  return { component, mockSearchService, mockRequestService, mockAuth, mockRequestService2, mockDialog, mockMessageService };
 }
 
 describe('TvDetailsComponent', () => {
@@ -76,6 +81,37 @@ describe('TvDetailsComponent', () => {
     await component.ngOnInit();
     expect(component.isAdmin).toBe(false);
     expect(component.canSelectQualityProfile).toBe(true);
+  });
+
+  it('offers header profile search on available TV with no request', async () => {
+    const { component, mockRequestService2, mockDialog } = createComponent();
+    component.canSelectQualityProfile = true;
+    component.tv = { id: 1396, requestId: 0, fullyAvailable: true } as any;
+    mockDialog.open.mockReturnValue({ afterClosed: () => of({ profileId: 7, seasonNumber: 1, episodeNumber: 2 }) });
+    expect(component.canSearchTvProfile()).toBe(true);
+    await component.searchTvWithProfile();
+    expect(mockRequestService2.searchManagedTv).toHaveBeenCalledWith(1396, 7, 1, 2);
+  });
+
+  it('keeps the header action hidden for unauthorized or pending request cases', () => {
+    const { component } = createComponent();
+    component.tv = { id: 1396, requestId: 0, partlyAvailable: true } as any;
+    expect(component.canSearchTvProfile()).toBe(false);
+    component.canSelectQualityProfile = true;
+    component.tv.requestId = 2;
+    component.tvRequest = [{ approved: false }] as any;
+    expect(component.canSearchTvProfile()).toBe(false);
+  });
+
+  it('reports an empty live Sonarr scope without submitting a search', async () => {
+    const { component, mockRequestService2, mockDialog, mockMessageService } = createComponent();
+    component.canSelectQualityProfile = true;
+    component.tv = { id: 1396, requestId: 0, fullyAvailable: true } as any;
+    mockRequestService2.getTvProfileSearchScope.mockReturnValue(of([]));
+    await component.searchTvWithProfile();
+    expect(mockDialog.open).not.toHaveBeenCalled();
+    expect(mockRequestService2.searchManagedTv).not.toHaveBeenCalled();
+    expect(mockMessageService.send).toHaveBeenCalled();
   });
 
   it('shows the unavailable metadata state when the TV lookup returns null', async () => {
