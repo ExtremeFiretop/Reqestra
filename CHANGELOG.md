@@ -1,3 +1,12 @@
+## [4.75.1](https://github.com/ExtremeFiretop/Reqestra/compare/v4.75.0...v4.75.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* Create personal requests for request-independent profile searches ([#63](https://github.com/ExtremeFiretop/Reqestra/issues/63)) ([c590f02](https://github.com/ExtremeFiretop/Reqestra/commit/c590f02f940d157e11f69e2f65ed9d388f9f52ba))
+
+
+
 # [4.75.0](https://github.com/ExtremeFiretop/Reqestra/compare/v4.74.2...v4.75.0) (2026-11-30)
 
 
@@ -285,15 +294,6 @@
 ### Bug Fixes
 
 * **discover:** refill filtered carousel results ([a2f14f8](https://github.com/ExtremeFiretop/Reqestra/commit/a2f14f837bc0c11b8876067380a44a0a9b45963e))
-
-
-
-## [4.68.16](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.15...v4.68.16) (2026-10-19)
-
-
-### Bug Fixes
-
-* **discover:** stabilize deferred carousel sizing ([af616a8](https://github.com/ExtremeFiretop/Reqestra/commit/af616a833b37f215ea60f56a0cf339d1d8c415ef))
 
 
 
