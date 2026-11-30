@@ -1,3 +1,12 @@
+# [4.75.0](https://github.com/ExtremeFiretop/Reqestra/compare/v4.74.2...v4.75.0) (2026-11-30)
+
+
+### Features
+
+* Enable media-level profile search without existing requests ([#63](https://github.com/ExtremeFiretop/Reqestra/issues/63)) ([9b2aac0](https://github.com/ExtremeFiretop/Reqestra/commit/9b2aac06398b83e93b362fad48b976e49f4811f0))
+
+
+
 ## [4.74.2](https://github.com/ExtremeFiretop/Reqestra/compare/v4.74.1...v4.74.2) (2026-11-30)
 
 
@@ -285,15 +294,6 @@
 ### Bug Fixes
 
 * **discover:** stabilize deferred carousel sizing ([af616a8](https://github.com/ExtremeFiretop/Reqestra/commit/af616a833b37f215ea60f56a0cf339d1d8c415ef))
-
-
-
-## [4.68.15](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.14...v4.68.15) (2026-10-19)
-
-
-### Bug Fixes
-
-* **discover:** use responsive carousel slot sizing ([2543e8a](https://github.com/ExtremeFiretop/Reqestra/commit/2543e8af781bd4ad6241a640ae5d88f6f06600ef)), closes [#86](https://github.com/ExtremeFiretop/Reqestra/issues/86)
 
 
 
