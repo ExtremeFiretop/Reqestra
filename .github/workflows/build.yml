@@ -459,15 +459,14 @@ jobs:
           if-no-files-found: error
 
   release:
-    name: Publish verified release and Docker image
-    needs: [ build-ui, unit-test, updater-platform-tests, versioning, publish, verify-native-artifacts, docker-build ]
+    name: Publish verified native release
+    needs: [ build-ui, unit-test, updater-platform-tests, versioning, publish, verify-native-artifacts ]
     if: ${{ success() && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop') }}
     concurrency:
       group: reqestra-release-versioning-v2
       cancel-in-progress: false
     permissions:
       contents: write
-      packages: write
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
@@ -486,26 +485,11 @@ jobs:
           name: release-plan
           path: ${{ runner.temp }}/release-plan
 
-      - name: Download verified Docker OCI artifact
-        uses: actions/download-artifact@v4
-        with:
-          name: docker-oci
-          path: ${{ runner.temp }}/docker-oci
-
       - name: Verify all final release archives
         run: python3 scripts/verify-runtime-security.py release --artifacts artifacts
 
       - name: Recheck Microsoft servicing baseline before publication
         run: python3 scripts/verify-runtime-security.py check-upstream
-
-      - name: Verify Docker artifact integrity and prepare registry client
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd "$RUNNER_TEMP/docker-oci"
-          sha256sum -c reqestra-image.tar.sha256
-          command -v skopeo >/dev/null || { sudo apt-get update && sudo apt-get install -y skopeo; }
-          skopeo inspect --raw "oci-archive:$RUNNER_TEMP/docker-oci/reqestra-image.tar" >/dev/null
 
       - name: Publish release commit and tag atomically
         env:
@@ -541,11 +525,58 @@ jobs:
             artifacts/native-*/*.tar.gz
             artifacts/native-*/*.zip
 
+  docker-publish:
+    name: Publish verified Docker image
+    needs: [ docker-build, release, versioning ]
+    if: ${{ success() && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop') }}
+    concurrency:
+      group: reqestra-docker-publication-${{ github.ref }}
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Download local release plan
+        uses: actions/download-artifact@v4
+        with:
+          name: release-plan
+          path: ${{ runner.temp }}/release-plan
+
+      - name: Download verified Docker OCI artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-oci
+          path: ${{ runner.temp }}/docker-oci
+
+      - name: Verify Docker artifact integrity and prepare registry client
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/docker-oci"
+          sha256sum -c reqestra-image.tar.sha256
+          command -v skopeo >/dev/null || { sudo apt-get update && sudo apt-get install -y skopeo; }
+          skopeo inspect --raw "oci-archive:$RUNNER_TEMP/docker-oci/reqestra-image.tar" >/dev/null
+
+      - name: Recheck Microsoft servicing baseline before Docker publication
+        run: python3 scripts/verify-runtime-security.py check-upstream
+
+      - name: Verify native release promotion (read-only)
+        env:
+          RELEASE_TAG: ${{ needs.versioning.outputs.tag }}
+        run: >-
+          python3 scripts/release-promotion.py verify-promoted
+          --directory "$RUNNER_TEMP/release-plan"
+          --source "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" --tag "$RELEASE_TAG"
+
       - name: Publish exact verified Docker image
         shell: bash
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASE_VERSION: ${{ needs.versioning.outputs.version }}
+          RELEASE_TAG: ${{ needs.versioning.outputs.tag }}
         run: |
           set -euo pipefail
           image="ghcr.io/${GITHUB_REPOSITORY,,}"
@@ -555,4 +586,7 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | skopeo login --authfile "$auth" --username "$GITHUB_ACTOR" --password-stdin ghcr.io
           if [[ "$GITHUB_REF_NAME" == master ]]; then channel=latest; else channel=develop; fi
           skopeo copy --all --preserve-digests --dest-authfile "$auth" "$archive" "docker://$image:$RELEASE_VERSION"
+          python3 scripts/release-promotion.py verify-promoted \
+            --directory "$RUNNER_TEMP/release-plan" \
+            --source "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" --tag "$RELEASE_TAG"
           skopeo copy --all --preserve-digests --dest-authfile "$auth" "$archive" "docker://$image:$channel"

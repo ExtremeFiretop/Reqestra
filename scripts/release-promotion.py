@@ -119,9 +119,26 @@ def promote(root, directory, source, branch, tag):
     print(f"PASS: release {tag} published to Git refs" + (" (exact retry)" if retry else ""))
 
 
+
+def verify_promoted(root, directory, source, branch, tag):
+    """Read-only guard for a delayed Docker publisher; never promote Git refs."""
+    validate_identity(source, branch, tag)
+    p = json.loads((directory / "plan.json").read_text(encoding="utf-8"))
+    check((p["source"], p["branch"], p["tag"]) == (source, branch, tag),
+          "Release plan does not belong to this run")
+    check(SHA.fullmatch(p["commit"]) and SHA.fullmatch(p["tag_object"]),
+          "Invalid planned release object")
+    refs = remote_refs(root)
+    check(refs.get(f"refs/tags/{tag}") == p["tag_object"],
+          "Native release tag not promoted or changed; refuse Docker publication")
+    check(refs.get(f"refs/heads/{branch}") == p["commit"],
+          "Branch advanced since native release; refuse stale Docker publication")
+    print(f"PASS: native release {tag} is still current on {branch}; no remote write")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("plan", "promote"))
+    parser.add_argument("mode", choices=("plan", "promote", "verify-promoted"))
     parser.add_argument("--directory", type=Path, required=True)
     parser.add_argument("--source", required=True)
     parser.add_argument("--branch", required=True)
@@ -132,8 +149,10 @@ def main():
         root = Path(__file__).resolve().parents[1]
         if args.mode == "plan":
             plan(root, args.directory.resolve(), args.source, args.branch, args.tag, args.previous_tag)
-        else:
+        elif args.mode == "promote":
             promote(root, args.directory.resolve(), args.source, args.branch, args.tag)
+        else:
+            verify_promoted(root, args.directory.resolve(), args.source, args.branch, args.tag)
     except (ValueError, KeyError, OSError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"ERROR: {exc}\n")
 

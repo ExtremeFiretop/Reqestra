@@ -145,6 +145,48 @@ class ReleasePromotionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "does not belong"):
             self.promote()
 
+    def test_docker_guard_rejects_unpromoted_plan_without_writes(self):
+        self.make_plan()
+        before = self.refs()
+        with self.assertRaisesRegex(ValueError, "not promoted"):
+            P.verify_promoted(self.promoter, self.plan_dir, self.source, "develop", self.tag)
+        self.assertEqual(self.refs(), before)
+
+    def test_docker_guard_accepts_promoted_plan_without_writes(self):
+        self.make_plan()
+        self.promote()
+        before = self.refs()
+        P.verify_promoted(self.promoter, self.plan_dir, self.source, "develop", self.tag)
+        self.assertEqual(self.refs(), before)
+
+    def test_docker_guard_rejects_advanced_branch(self):
+        self.make_plan()
+        self.promote()
+        (self.work / "app.txt").write_text("next source\n")
+        self.commit("next fix")
+        P.git(self.work, "push", "-q", "origin", "HEAD:refs/heads/develop")
+        before = self.refs()
+        with self.assertRaisesRegex(ValueError, "Branch advanced"):
+            P.verify_promoted(self.promoter, self.plan_dir, self.source, "develop", self.tag)
+        self.assertEqual(self.refs(), before)
+
+    def test_docker_guard_rejects_changed_tag(self):
+        self.make_plan()
+        self.promote()
+        P.git(self.work, "push", "-q", "origin", "+" + self.source + ":refs/tags/" + self.tag)
+        before = self.refs()
+        with self.assertRaisesRegex(ValueError, "tag not promoted or changed"):
+            P.verify_promoted(self.promoter, self.plan_dir, self.source, "develop", self.tag)
+        self.assertEqual(self.refs(), before)
+
+    def test_docker_guard_rejects_wrong_run(self):
+        self.make_plan()
+        self.promote()
+        before = self.refs()
+        with self.assertRaisesRegex(ValueError, "does not belong"):
+            P.verify_promoted(self.promoter, self.plan_dir, "0" * 40, "develop", self.tag)
+        self.assertEqual(self.refs(), before)
+
     def test_atomic_push_failure_never_publishes_tag(self):
         self.make_plan()
         # A server-side rejection of the branch update must reject both refs.
@@ -179,8 +221,8 @@ class WorkflowGateTests(unittest.TestCase):
         self.assertEqual(self.needs("docker-build"), {"unit-test", "versioning"})
         self.assertEqual(self.needs("verify-native-artifacts"), {"publish"})
 
-    def test_all_builds_and_tests_gate_publication(self):
-        self.assertEqual(self.needs("release"), {"build-ui", "unit-test", "updater-platform-tests", "versioning", "publish", "verify-native-artifacts", "docker-build"})
+    def test_native_builds_and_tests_gate_native_publication(self):
+        self.assertEqual(self.needs("release"), {"build-ui", "unit-test", "updater-platform-tests", "versioning", "publish", "verify-native-artifacts"})
         self.assertIn("success()", self.jobs["release"])
         self.assertIn("group: reqestra-release-versioning-v2", self.jobs["release"])
 
@@ -192,19 +234,46 @@ class WorkflowGateTests(unittest.TestCase):
         for job, text in self.jobs.items():
             if job != "release":
                 self.assertNotIn("contents: write", text)
-                self.assertNotIn("packages: write", text)
                 self.assertNotIn("action-gh-release", text)
+            if job != "docker-publish":
+                self.assertNotIn("packages: write", text)
                 self.assertNotIn("skopeo copy", text)
 
     def test_verification_precedes_release_side_effects(self):
         release = self.jobs["release"]
-        for marker in ("Verify all final release archives", "check-upstream", "sha256sum -c"):
+        for marker in ("Verify all final release archives", "check-upstream"):
             self.assertLess(release.index(marker), release.index("release-promotion.py promote"))
         self.assertLess(release.index("release-promotion.py promote"), release.index("action-gh-release"))
-        self.assertLess(release.index("action-gh-release"), release.index("skopeo copy"))
-        self.assertIn("--all --preserve-digests", release)
         self.assertIn("verify-runtime-security.py archive", self.jobs["publish"])
         self.assertIn("verify-runtime-security.py release", self.jobs["verify-native-artifacts"])
+
+
+    def test_docker_publication_independent_of_native_release_timing(self):
+        self.assertEqual(self.needs("docker-publish"), {"docker-build", "release", "versioning"})
+        self.assertNotIn("docker-build", self.needs("release"))
+        self.assertNotIn("docker-publish", self.needs("release"))
+        # Native publication must not depend on Docker indirectly either.
+        pending = list(self.needs("release"))
+        visited = set()
+        while pending:
+            job = pending.pop()
+            if job in visited:
+                continue
+            visited.add(job)
+            pending.extend(self.needs(job))
+        self.assertTrue({"docker-build", "docker-publish"}.isdisjoint(visited))
+        self.assertNotIn("docker-oci", self.jobs["release"])
+        self.assertIn("group: reqestra-docker-publication-", self.jobs["docker-publish"])
+        self.assertNotIn("reqestra-release-versioning-v2", self.jobs["docker-publish"])
+
+    def test_docker_publication_rechecks_integrity_and_promoted_refs(self):
+        docker = self.jobs["docker-publish"]
+        for marker in ("sha256sum -c", "check-upstream", "verify-promoted"):
+            self.assertLess(docker.index(marker), docker.index("skopeo copy"))
+        self.assertIn("--all --preserve-digests", docker)
+        self.assertEqual(docker.count("verify-promoted"), 2)
+        self.assertLess(docker.rindex("verify-promoted"), docker.rindex("skopeo copy"))
+        self.assertNotIn("release-promotion.py promote", docker)
 
 
 if __name__ == "__main__":
