@@ -43,7 +43,18 @@ def latest_security(feed):
     if feed.get('channel-version') != '10.0':
         raise ValueError('unexpected Microsoft release channel')
     releases = feed['releases']
-    versions = [version(x['release-version']) for x in releases if x.get('security') is True]
+    versions = []
+    for release in releases:
+        if release.get('security') is not True:
+            continue
+        value = release['release-version']
+        # The official channel includes historical security-marked previews/RCs.
+        # They are not stable servicing releases. Only skip recognized prereleases
+        # here; malformed entries and prerelease artifact versions still fail closed.
+        if isinstance(value, str) and re.fullmatch(
+                r'10\.0\.\d+-(?:preview|rc)\.\d+(?:\.[0-9A-Za-z-]+)*', value):
+            continue
+        versions.append(version(value))
     if not versions:
         raise ValueError('no security releases in official metadata')
     return '.'.join(map(str, max(versions)))

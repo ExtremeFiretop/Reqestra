@@ -98,6 +98,36 @@ class RuntimeSecurityTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d, self.assertRaises(ValueError): m.inspect_release(Path(d),'10.0.16')
     def test_security_feed(self):
         self.assertEqual(m.latest_security({'channel-version':'10.0','releases':[{'security':True,'release-version':'10.0.16'},{'security':False,'release-version':'10.0.17'},{'security':True,'release-version':'10.0.9'}]}),'10.0.16')
+    def test_security_feed_ignores_recognized_prereleases(self):
+        feed = {'channel-version': '10.0', 'releases': [
+            {'security': True, 'release-version': '10.0.0-rc.2'},
+            {'security': True, 'release-version': '10.0.0-preview.7.12345.1'},
+            {'security': True, 'release-version': '10.0.17-rc.1'},
+            {'security': True, 'release-version': '10.0.16'},
+            {'security': True, 'release-version': '10.0.9'},
+        ]}
+        self.assertEqual(m.latest_security(feed), '10.0.16')
+
+    def test_security_feed_only_prereleases_fails_closed(self):
+        with self.assertRaises(ValueError):
+            m.latest_security({'channel-version': '10.0', 'releases': [
+                {'security': True, 'release-version': '10.0.0-rc.2'}]})
+
+    def test_security_feed_malformed_security_version_fails_closed(self):
+        for invalid in ('10.0.16-bogus', '10.0.0-rc', '9.0.16', None):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                m.latest_security({'channel-version': '10.0', 'releases': [
+                    {'security': True, 'release-version': '10.0.16'},
+                    {'security': True, 'release-version': invalid}]})
+
+    def test_stable_version_parser_still_rejects_prerelease(self):
+        with self.assertRaises(ValueError):
+            m.version('10.0.16-rc.2')
+
+    def test_prerelease_bundle_still_rejected(self):
+        with self.assertRaises(ValueError):
+            self.valid(fixture(runtime='10.0.16-rc.2'))
+
     def test_no_security_feed(self):
         with self.assertRaises(ValueError): m.latest_security({'channel-version':'10.0','releases':[]})
 
