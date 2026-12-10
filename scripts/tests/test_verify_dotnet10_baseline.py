@@ -20,7 +20,7 @@ class DotnetServicingBaselineTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        paths = [ROOT / "global.json", ROOT / "src/dockerfile"]
+        paths = [ROOT / "global.json", ROOT / "src/dockerfile", ROOT / "scripts/dotnet-security-baseline.json"]
         paths += list((ROOT / "src").glob("*/*.csproj"))
         paths += [ROOT / x for x in MODULE.WORKFLOWS]
         for path in paths:
@@ -40,7 +40,7 @@ class DotnetServicingBaselineTests(unittest.TestCase):
         self.assertTrue(any("8.0.x" in x for x in notices))
 
     def test_rejects_legacy_web_authentication_package(self):
-        self.replace("src/Ombi/Ombi.csproj", 'Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.15"', 'Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.5"')
+        self.replace("src/Ombi/Ombi.csproj", 'Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16"', 'Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.5"')
         errors, _ = MODULE.validate(self.root)
         self.assertTrue(any("#107" in x and "JwtBearer" in x for x in errors), errors)
 

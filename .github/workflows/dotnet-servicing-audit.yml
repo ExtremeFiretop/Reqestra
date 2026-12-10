@@ -51,3 +51,7 @@ jobs:
       - name: Report updater package vulnerabilities (advisory)
         continue-on-error: true
         run: dotnet list src/Ombi.Updater/Ombi.Updater.csproj package --vulnerable --include-transitive
+
+      - name: Detect newer Microsoft security servicing releases
+        if: always()
+        run: python3 scripts/verify-runtime-security.py check-upstream

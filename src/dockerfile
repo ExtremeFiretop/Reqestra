@@ -14,6 +14,8 @@ RUN yarn --cwd Ombi/ClientApp run build
 # Stage 2: Build and publish .NET backend
 FROM mcr.microsoft.com/dotnet/sdk:10.0-noble AS build
 ARG VERSION=1.0.0
+ARG REQESTRA_SDK_FLOOR=10.0.405
+RUN dotnet --version | awk -F. -v floor="$REQESTRA_SDK_FLOOR" 'BEGIN {split(floor,f,".")} $0 ~ /^10\.0\.[0-9]+$/ && $3+0 >= f[3]+0 {ok=1} END {exit !ok}'
 WORKDIR /source
 
 COPY ["Ombi.sln", "."]
@@ -44,6 +46,8 @@ RUN dotnet publish Ombi/Ombi.csproj -c Release --no-restore -o /app/publish
 
 # Stage 3: Final runtime image
 FROM mcr.microsoft.com/dotnet/aspnet:10.0-noble
+ARG REQESTRA_RUNTIME_FLOOR=10.0.16
+RUN dotnet --list-runtimes | awk -v floor="$REQESTRA_RUNTIME_FLOOR" 'BEGIN {split(floor,f,".")} {split($2,v,"."); if ($2 ~ /^10\.0\.[0-9]+$/ && v[3]+0 >= f[3]+0) good[$1]=1} END {exit !(good["Microsoft.NETCore.App"] && good["Microsoft.AspNetCore.App"])}'
 WORKDIR /opt/ombi
 EXPOSE 5000
 

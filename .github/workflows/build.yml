@@ -44,6 +44,12 @@ jobs:
         with:
           dotnet-version: '10.0.x'
 
+      - name: Check Microsoft .NET security release metadata
+        run: python3 scripts/verify-runtime-security.py check-upstream
+
+      - name: Verify selected SDK
+        run: python3 scripts/verify-runtime-security.py check-sdk
+
       - name: Check .NET 10 release baseline
         run: python3 scripts/verify-dotnet10-baseline.py
 
@@ -268,12 +274,17 @@ jobs:
           RELEASE_VERSION: ${{ needs.versioning.outputs.version }}
         run: python3 scripts/prepare-release-version.py --version "$RELEASE_VERSION" --github-env "$GITHUB_ENV"
 
+      - name: Set approved runtime floor
+        shell: bash
+        run: |
+          echo "REQESTRA_RUNTIME_FLOOR=$(python3 scripts/verify-runtime-security.py floor)" >> "$GITHUB_ENV"
+
       - name: Publish Backend ${{ matrix.os }}
-        run: dotnet publish Ombi.csproj -c Release -r ${{ matrix.os }} -o "${{ matrix.os }}" --self-contained true -p:PublishSingleFile=true "-p:SemVer=${RELEASE_SEMVER}" "-p:FullVer=${RELEASE_FULLVER}" "-p:Version=${RELEASE_FULLVER}" "-p:AssemblyVersion=${RELEASE_ASSEMBLY_VERSION}" "-p:FileVersion=${RELEASE_ASSEMBLY_VERSION}"
+        run: dotnet publish Ombi.csproj -c Release -r ${{ matrix.os }} -o "${{ matrix.os }}" --self-contained true -p:PublishSingleFile=true "-p:RuntimeFrameworkVersion=${REQESTRA_RUNTIME_FLOOR}" "-p:SemVer=${RELEASE_SEMVER}" "-p:FullVer=${RELEASE_FULLVER}" "-p:Version=${RELEASE_FULLVER}" "-p:AssemblyVersion=${RELEASE_ASSEMBLY_VERSION}" "-p:FileVersion=${RELEASE_ASSEMBLY_VERSION}"
         working-directory: src/Ombi
 
       - name: Publish Updater ${{ matrix.os }}
-        run: dotnet publish -c Release -r ${{ matrix.os }} -o "../Ombi/${{ matrix.os }}/updater" --self-contained true -p:PublishSingleFile=true "-p:SemVer=${RELEASE_SEMVER}" "-p:FullVer=${RELEASE_FULLVER}" "-p:Version=${RELEASE_FULLVER}" "-p:AssemblyVersion=${RELEASE_ASSEMBLY_VERSION}" "-p:FileVersion=${RELEASE_ASSEMBLY_VERSION}"
+        run: dotnet publish -c Release -r ${{ matrix.os }} -o "../Ombi/${{ matrix.os }}/updater" --self-contained true -p:PublishSingleFile=true "-p:RuntimeFrameworkVersion=${REQESTRA_RUNTIME_FLOOR}" "-p:SemVer=${RELEASE_SEMVER}" "-p:FullVer=${RELEASE_FULLVER}" "-p:Version=${RELEASE_FULLVER}" "-p:AssemblyVersion=${RELEASE_ASSEMBLY_VERSION}" "-p:FileVersion=${RELEASE_ASSEMBLY_VERSION}"
         working-directory: src/Ombi.Updater
 
       - name: Verify Release Version Metadata ${{ matrix.os }}
@@ -289,6 +300,11 @@ jobs:
             updater="${updater}.exe"
           fi
           test -f "$updater" || { echo "Missing packaged updater: $updater"; exit 1; }
+
+      - name: Verify embedded .NET runtime security ${{ matrix.os }}
+        env:
+          RELEASE_RID: ${{ matrix.os }}
+        run: python3 scripts/verify-runtime-security.py bundle --rid "$RELEASE_RID" --directory "src/Ombi/$RELEASE_RID"
 
       - name: Download Angular
         uses: actions/download-artifact@v4
@@ -334,6 +350,9 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: artifacts
+
+      - name: Verify all final release archives
+        run: python3 scripts/verify-runtime-security.py release --artifacts artifacts
 
       - name: Publish Reqestra Stable Release
         uses: softprops/action-gh-release@v1
@@ -392,10 +411,18 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Read approved .NET security policy
+        id: runtime_policy
+        shell: bash
+        run: |
+          echo "runtime=$(python3 scripts/verify-runtime-security.py floor)" >> "$GITHUB_OUTPUT"
+          echo "sdk=$(python3 scripts/verify-runtime-security.py sdk-floor)" >> "$GITHUB_OUTPUT"
+
       - name: Build and Push Docker Image
         uses: docker/build-push-action@v5
         with:
           context: ./src
+          pull: true
           file: ./src/dockerfile
           push: ${{ github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop' }}
           platforms: linux/amd64,linux/arm64
@@ -403,5 +430,7 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             VERSION=${{ needs.versioning.outputs.version }}
+            REQESTRA_RUNTIME_FLOOR=${{ steps.runtime_policy.outputs.runtime }}
+            REQESTRA_SDK_FLOOR=${{ steps.runtime_policy.outputs.sdk }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

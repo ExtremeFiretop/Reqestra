@@ -28,6 +28,17 @@ def validate(root: Path = ROOT) -> tuple[list[str], list[str]]:
     if len(project_files) < 20:
         errors.append(f"Expected >=20 C# projects; found {len(project_files)}")
 
+    try:
+        security = json.loads((root / "scripts/dotnet-security-baseline.json").read_text(encoding="utf-8"))
+        runtime_floor = security["runtime"]
+        sdk_floor = security["sdk"]
+        if not re.fullmatch(r"10\.0\.\d+", runtime_floor) or not re.fullmatch(r"10\.0\.\d+", sdk_floor):
+            raise ValueError("invalid security baseline")
+        minimum_patch = int(runtime_floor.split(".")[-1])
+    except (OSError, ValueError, KeyError, TypeError) as ex:
+        errors.append(f"Invalid runtime security policy: {ex}")
+        return errors, notices
+
     legacy_packages: list[str] = []
     # #107: the web/auth/serialization stack is on the supported .NET 10 line.
     # The EF Core + Identity EF integration versions intentionally remain at 8.x
@@ -48,10 +59,10 @@ def validate(root: Path = ROOT) -> tuple[list[str], list[str]]:
             if name.startswith(("Microsoft.", "System.")) and version.startswith("8.0."):
                 legacy_packages.append(f"{project.relative_to(root)}: {name} {version}")
             if (name.startswith(("Microsoft.AspNetCore.", "Microsoft.Extensions."))
-                    and name != "Microsoft.AspNetCore.Identity.EntityFrameworkCore"):
+                    and name != "Microsoft.AspNetCore.Identity.EntityFrameworkCore") or name == "System.ServiceProcess.ServiceController":
                 match = re.fullmatch(r"10\.0\.(\d+)", version)
-                if not match or int(match.group(1)) < 15:
-                    errors.append(f"{project.relative_to(root)}: #107 expected serviced 10.0.15+ for {name}, got {version}")
+                if not match or int(match.group(1)) < minimum_patch:
+                    errors.append(f"{project.relative_to(root)}: #107/#112 expected serviced {runtime_floor}+ for {name}, got {version}")
             if name == "System.IdentityModel.Tokens.Jwt":
                 match = re.fullmatch(r"8\.(\d+)\.(\d+)", version)
                 if not match or (int(match.group(1)), int(match.group(2))) < (23, 0):
@@ -65,6 +76,8 @@ def validate(root: Path = ROOT) -> tuple[list[str], list[str]]:
         sdk = json.loads((root / "global.json").read_text(encoding="utf-8-sig"))["sdk"]
         if not re.match(r"^10\.0\.\d+$", sdk["version"]):
             errors.append(f"global.json must select a .NET 10 SDK, got {sdk['version']}")
+        if re.fullmatch(r"10\.0\.\d+", sdk["version"]) and int(sdk["version"].split(".")[-1]) < int(sdk_floor.split(".")[-1]):
+            errors.append(f"global.json SDK is below approved security baseline {sdk_floor}")
         if sdk.get("rollForward") not in ("latestMinor", "latestFeature"):
             errors.append("global.json must permit serviced .NET 10 SDK roll-forward")
     except (OSError, ValueError, KeyError) as ex:
