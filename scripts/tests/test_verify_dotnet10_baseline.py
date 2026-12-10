@@ -5,6 +5,7 @@ import importlib.util
 import shutil
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -40,7 +41,14 @@ class DotnetServicingBaselineTests(unittest.TestCase):
         self.assertTrue(any("8.0.x" in x for x in notices))
 
     def test_rejects_legacy_web_authentication_package(self):
-        self.replace("src/Ombi/Ombi.csproj", 'Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16"', 'Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.5"')
+        # Modify the named reference rather than assuming a fixed monthly patch.
+        project = self.root / "src/Ombi/Ombi.csproj"
+        tree = ET.parse(project)
+        refs = [ref for ref in tree.iter("PackageReference")
+                if ref.get("Include") == "Microsoft.AspNetCore.Authentication.JwtBearer"]
+        self.assertEqual(len(refs), 1)
+        refs[0].set("Version", "8.0.5")
+        tree.write(project, encoding="utf-8")
         errors, _ = MODULE.validate(self.root)
         self.assertTrue(any("#107" in x and "JwtBearer" in x for x in errors), errors)
 

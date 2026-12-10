@@ -7,6 +7,7 @@ NuGet restore and the full CI build are the acceptance gates for package graphs.
 """
 from __future__ import annotations
 
+import json
 import shutil
 import tempfile
 import unittest
@@ -86,20 +87,26 @@ class Nu1510CleanupTests(unittest.TestCase):
         target.write_bytes(contents.replace(b"net10.0", b"net8.0", 1))
         self.assertTrue(any("single-target net10.0" in error for error in removed_reference_errors(self.root)))
 
+    def assert_serviced(self, actual: str):
+        minimum = json.loads((ROOT / "scripts/dotnet-security-baseline.json").read_text(encoding="utf-8"))["runtime"]
+        self.assertRegex(minimum, r"\A10\.0\.[0-9]+\Z")
+        self.assertRegex(actual, r"\A10\.0\.[0-9]+\Z")
+        self.assertGreaterEqual(int(actual.rsplit(".", 1)[1]), int(minimum.rsplit(".", 1)[1]))
+
     def test_framework_and_provider_compatibility_references_preserved(self):
         app = package_versions(self.root, "src/Ombi/Ombi.csproj")
         core = package_versions(self.root, "src/Ombi.Core/Ombi.Core.csproj")
-        self.assertEqual(app["Microsoft.AspNetCore.Authentication.JwtBearer"], "10.0.15")
-        self.assertEqual(app["Microsoft.AspNetCore.Mvc.NewtonsoftJson"], "10.0.15")
+        self.assert_serviced(app["Microsoft.AspNetCore.Authentication.JwtBearer"])
+        self.assert_serviced(app["Microsoft.AspNetCore.Mvc.NewtonsoftJson"])
         self.assertEqual(app["Pomelo.EntityFrameworkCore.MySql"], "8.0.2")
         self.assertEqual(app["Microsoft.EntityFrameworkCore.Design"], "8.0.5")
         self.assertEqual(core["Microsoft.EntityFrameworkCore.Sqlite"], "8.0.5")
 
-    def test_updater_dependency_remains_untouched(self):
+    def test_updater_required_dependencies_remain_serviced(self):
         updater = package_versions(ROOT, "src/Ombi.Updater/Ombi.Updater.csproj")
-        self.assertEqual(updater["System.ServiceProcess.ServiceController"], "10.0.15")
-        self.assertEqual(updater["Microsoft.Extensions.Configuration.CommandLine"], "10.0.15")
-        self.assertEqual(updater["Microsoft.Extensions.Logging.Debug"], "10.0.15")
+        self.assert_serviced(updater["System.ServiceProcess.ServiceController"])
+        self.assert_serviced(updater["Microsoft.Extensions.Configuration.CommandLine"])
+        self.assert_serviced(updater["Microsoft.Extensions.Logging.Debug"])
 
 
 if __name__ == "__main__":
