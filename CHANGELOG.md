@@ -1,3 +1,12 @@
+## [4.75.3](https://github.com/ExtremeFiretop/Reqestra/compare/v4.75.2...v4.75.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* **ci:** decouple native release publication from Docker completion ([e933931](https://github.com/ExtremeFiretop/Reqestra/commit/e9339310e5ee89aac096622c9cff43ae26ab2872))
+
+
+
 ## [4.75.2](https://github.com/ExtremeFiretop/Reqestra/compare/v4.75.1...v4.75.2) (2026-12-10)
 
 
@@ -287,15 +296,6 @@
 
 
 ## [4.69.1](https://github.com/ExtremeFiretop/Reqestra/compare/v4.69.0...v4.69.1) (2026-10-19)
-
-
-
-# [4.69.0](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.17...v4.69.0) (2026-10-19)
-
-
-### Features
-
-* **cleanup:** expand descriptions and link media details ([a37b348](https://github.com/ExtremeFiretop/Reqestra/commit/a37b348159c457cdea71c0bfa98b7c3c6974ca91))
 
 
 
