@@ -5,6 +5,10 @@ on:
     branches: [ develop, master ]
   workflow_dispatch:
 
+# Build jobs can read source and upload run artifacts, but cannot publish releases.
+permissions:
+  contents: read
+
 jobs:
   build-ui:
     runs-on: ubuntu-latest
@@ -75,7 +79,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@v6
       - uses: actions/setup-dotnet@v6
@@ -85,13 +89,11 @@ jobs:
         run: dotnet test src/Ombi.Schedule.Tests/Ombi.Schedule.Tests.csproj -c NonUiBuild --filter "FullyQualifiedName~UpdateFileTransactionTests|FullyQualifiedName~UpdateHealthProbeTests" --logger trx
 
   versioning:
+     name: Plan release version (local only)
      runs-on: ubuntu-latest
-     needs: [ build-ui, unit-test, updater-platform-tests ]
-     concurrency:
-      group: reqestra-release-versioning-v2
-      cancel-in-progress: false
+     needs: [ build-ui, unit-test ]
      permissions:
-      contents: write
+      contents: read
      outputs:
       changelog: ${{ steps.changelog.outputs.clean_changelog }}
       tag: ${{ steps.changelog.outputs.tag }}
@@ -102,6 +104,7 @@ jobs:
           fetch-depth: 0
 
        - name: Verify release tag baseline
+         id: baseline
          shell: bash
          run: |
            set -euo pipefail
@@ -110,6 +113,7 @@ jobs:
            file_version="$(python3 -c 'import json; print(json.load(open("version.json", encoding="utf-8"))["version"])')"
            latest_tag="$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | head -n 1 || true)"
 
+           echo "tag=$latest_tag" >> "$GITHUB_OUTPUT"
            echo "version.json: $file_version"
            if [[ -z "$latest_tag" ]]; then
              echo "No existing semantic release tag found; the changelog action will use its fallback version."
@@ -217,17 +221,34 @@ jobs:
          with:
           version-file: 'version.json'
           skip-version-file: 'true'
+          git-push: 'false'
+          skip-git-pull: 'true'
+          skip-commit: 'false'
+          skip-tag: 'false'
           pre-commit: '.github/scripts/release-precommit.js'
           release-count: 40
           skip-on-empty: 'false'
           git-message: 'chore(release): :rocket: {version}'
 
-       - name: Output version
-         run: |
-           echo "outputs: ${{ steps.changelog.outputs.tag }}"
-           echo "Version: ${{ steps.changelog.outputs.version }}"
+       - name: Save local release plan without pushing
+         env:
+           RELEASE_TAG: ${{ steps.changelog.outputs.tag }}
+           PREVIOUS_TAG: ${{ steps.baseline.outputs.tag }}
+         run: >-
+           python3 scripts/release-promotion.py plan
+           --directory "$RUNNER_TEMP/release-plan"
+           --source "$GITHUB_SHA" --branch "$GITHUB_REF_NAME"
+           --tag "$RELEASE_TAG" --previous-tag "$PREVIOUS_TAG"
+
+       - name: Upload local release plan
+         uses: actions/upload-artifact@v4
+         with:
+           name: release-plan
+           path: ${{ runner.temp }}/release-plan/
+           if-no-files-found: error
 
   publish:
+    name: Build native artifact (${{ matrix.os }})
     runs-on: ubuntu-latest
     needs: [ build-ui, versioning ]
     strategy:
@@ -266,8 +287,8 @@ jobs:
             ${{ runner.os }}-nuget
 
       # #109: rely on the .NET 10 SDK's built-in MSBuild version properties.
-      # Publish jobs check out the triggering SHA, not the versioning job's
-      # generated commit, so stamp this job's local version.json as well.
+      # Build the triggering SHA with the planned version. Promotion refuses
+      # any planned source changes beyond CHANGELOG.md and version.json.
       - name: Prepare Release Version Metadata
         shell: bash
         env:
@@ -332,58 +353,39 @@ jobs:
           path: '.'
           directory: 'src/Ombi/${{ matrix.os }}'
 
-      - name: Publish Release
+      - name: Verify final native archive ${{ matrix.os }}
+        env:
+          RELEASE_RID: ${{ matrix.os }}
+          RELEASE_FORMAT: ${{ matrix.format }}
+        run: python3 scripts/verify-runtime-security.py archive --rid "$RELEASE_RID" "src/Ombi/$RELEASE_RID.$RELEASE_FORMAT"
+
+      - name: Upload verified native artifact (not a release)
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.os }}
+          name: native-${{ matrix.os }}
           path: |
             ./src/Ombi/${{ matrix.os }}.${{ matrix.format }}
+          if-no-files-found: error
 
-  release:
-    needs: [ publish, unit-test, versioning ]
+  verify-native-artifacts:
     runs-on: ubuntu-latest
+    needs: [ publish ]
     steps:
       - uses: actions/checkout@v6
-
-      - name: Download Artifacts
-        id: download
+      - name: Download native run artifacts
         uses: actions/download-artifact@v4
         with:
+          pattern: native-*
           path: artifacts
-
       - name: Verify all final release archives
         run: python3 scripts/verify-runtime-security.py release --artifacts artifacts
 
-      - name: Publish Reqestra Stable Release
-        uses: softprops/action-gh-release@v1
-        if: github.ref == 'refs/heads/master'
-        with:
-          body: ${{ needs.versioning.outputs.changelog }}
-          name: ${{ needs.versioning.outputs.tag }}
-          tag_name: ${{ needs.versioning.outputs.tag }}
-          files: |
-            artifacts/**/*.tar.gz
-            artifacts/**/*.zip
-
-      - name: Publish Reqestra Develop Release
-        uses: softprops/action-gh-release@v1
-        if: github.ref == 'refs/heads/develop'
-        with:
-          prerelease: true
-          generate_release_notes: false
-          body: ${{ needs.versioning.outputs.changelog }}
-          name: ${{ needs.versioning.outputs.tag }}
-          tag_name: ${{ needs.versioning.outputs.tag }}
-          files: |
-            artifacts/**/*.tar.gz
-            artifacts/**/*.zip
-
-  docker:
+  docker-build:
+    name: Build Docker OCI artifact (no push)
     needs: [ unit-test, versioning ]
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      packages: write
     steps:
       - uses: actions/checkout@v6
 
@@ -404,13 +406,6 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Login to GitHub Container Registry
-        uses: docker/login-action@v3
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
       - name: Read approved .NET security policy
         id: runtime_policy
         shell: bash
@@ -418,15 +413,15 @@ jobs:
           echo "runtime=$(python3 scripts/verify-runtime-security.py floor)" >> "$GITHUB_OUTPUT"
           echo "sdk=$(python3 scripts/verify-runtime-security.py sdk-floor)" >> "$GITHUB_OUTPUT"
 
-      - name: Build and Push Docker Image
+      - name: Build Docker Image Without Publishing
         uses: docker/build-push-action@v5
         with:
           context: ./src
           pull: true
           file: ./src/dockerfile
-          push: ${{ github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop' }}
+          push: false
+          outputs: type=oci,dest=${{ runner.temp }}/reqestra-image.tar
           platforms: linux/amd64,linux/arm64
-          tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             VERSION=${{ needs.versioning.outputs.version }}
@@ -434,3 +429,130 @@ jobs:
             REQESTRA_SDK_FLOOR=${{ steps.runtime_policy.outputs.sdk }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+      - name: Verify multi-platform Docker artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          command -v skopeo >/dev/null || { sudo apt-get update && sudo apt-get install -y skopeo; }
+          skopeo inspect --raw "oci-archive:$RUNNER_TEMP/reqestra-image.tar" > "$RUNNER_TEMP/oci-index.json"
+          python3 - "$RUNNER_TEMP/oci-index.json" <<'PY'
+          import json, sys
+          index = json.load(open(sys.argv[1]))
+          platforms = {(m.get('platform', {}).get('os'), m.get('platform', {}).get('architecture'))
+                       for m in index['manifests']}
+          if not {('linux', 'amd64'), ('linux', 'arm64')} <= platforms:
+              raise SystemExit(f'Missing required Docker platforms: {platforms}')
+          print('PASS: OCI image contains linux/amd64 and linux/arm64')
+          PY
+          cd "$RUNNER_TEMP"
+          sha256sum reqestra-image.tar > reqestra-image.tar.sha256
+
+      - name: Upload verified Docker artifact (not a registry push)
+        uses: actions/upload-artifact@v4
+        with:
+          name: docker-oci
+          path: |
+            ${{ runner.temp }}/reqestra-image.tar
+            ${{ runner.temp }}/reqestra-image.tar.sha256
+          compression-level: 0
+          if-no-files-found: error
+
+  release:
+    name: Publish verified release and Docker image
+    needs: [ build-ui, unit-test, updater-platform-tests, versioning, publish, verify-native-artifacts, docker-build ]
+    if: ${{ success() && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop') }}
+    concurrency:
+      group: reqestra-release-versioning-v2
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      packages: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Download native run artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: native-*
+          path: artifacts
+
+      - name: Download local release plan
+        uses: actions/download-artifact@v4
+        with:
+          name: release-plan
+          path: ${{ runner.temp }}/release-plan
+
+      - name: Download verified Docker OCI artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: docker-oci
+          path: ${{ runner.temp }}/docker-oci
+
+      - name: Verify all final release archives
+        run: python3 scripts/verify-runtime-security.py release --artifacts artifacts
+
+      - name: Recheck Microsoft servicing baseline before publication
+        run: python3 scripts/verify-runtime-security.py check-upstream
+
+      - name: Verify Docker artifact integrity and prepare registry client
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/docker-oci"
+          sha256sum -c reqestra-image.tar.sha256
+          command -v skopeo >/dev/null || { sudo apt-get update && sudo apt-get install -y skopeo; }
+          skopeo inspect --raw "oci-archive:$RUNNER_TEMP/docker-oci/reqestra-image.tar" >/dev/null
+
+      - name: Publish release commit and tag atomically
+        env:
+          RELEASE_TAG: ${{ needs.versioning.outputs.tag }}
+        run: >-
+          python3 scripts/release-promotion.py promote
+          --directory "$RUNNER_TEMP/release-plan"
+          --source "$GITHUB_SHA" --branch "$GITHUB_REF_NAME" --tag "$RELEASE_TAG"
+
+      - name: Publish Reqestra Stable Release
+        uses: softprops/action-gh-release@v1
+        if: github.ref == 'refs/heads/master'
+        with:
+          body: ${{ needs.versioning.outputs.changelog }}
+          name: ${{ needs.versioning.outputs.tag }}
+          tag_name: ${{ needs.versioning.outputs.tag }}
+          fail_on_unmatched_files: true
+          files: |
+            artifacts/native-*/*.tar.gz
+            artifacts/native-*/*.zip
+
+      - name: Publish Reqestra Develop Release
+        uses: softprops/action-gh-release@v1
+        if: github.ref == 'refs/heads/develop'
+        with:
+          prerelease: true
+          generate_release_notes: false
+          body: ${{ needs.versioning.outputs.changelog }}
+          name: ${{ needs.versioning.outputs.tag }}
+          tag_name: ${{ needs.versioning.outputs.tag }}
+          fail_on_unmatched_files: true
+          files: |
+            artifacts/native-*/*.tar.gz
+            artifacts/native-*/*.zip
+
+      - name: Publish exact verified Docker image
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_VERSION: ${{ needs.versioning.outputs.version }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          archive="oci-archive:$RUNNER_TEMP/docker-oci/reqestra-image.tar"
+          auth="$RUNNER_TEMP/ghcr-auth.json"
+          trap 'rm -f "$auth"' EXIT
+          printf '%s' "$GHCR_TOKEN" | skopeo login --authfile "$auth" --username "$GITHUB_ACTOR" --password-stdin ghcr.io
+          if [[ "$GITHUB_REF_NAME" == master ]]; then channel=latest; else channel=develop; fi
+          skopeo copy --all --preserve-digests --dest-authfile "$auth" "$archive" "docker://$image:$RELEASE_VERSION"
+          skopeo copy --all --preserve-digests --dest-authfile "$auth" "$archive" "docker://$image:$channel"
