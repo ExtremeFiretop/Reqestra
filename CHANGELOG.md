@@ -1,3 +1,14 @@
+## [4.75.2](https://github.com/ExtremeFiretop/Reqestra/compare/v4.75.1...v4.75.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **security:** handle historical prereleases in .NET servicing metadata ([#113](https://github.com/ExtremeFiretop/Reqestra/issues/113)) ([2163ee7](https://github.com/ExtremeFiretop/Reqestra/commit/2163ee7cb70622f66c6209c3ae438417418c65a4))
+* **security:** service .NET 10 and enforce release runtime verification ([#112](https://github.com/ExtremeFiretop/Reqestra/issues/112), [#113](https://github.com/ExtremeFiretop/Reqestra/issues/113)) ([0a26c40](https://github.com/ExtremeFiretop/Reqestra/commit/0a26c407033c5f6bd260a45b50461983eb037127)), closes [#108](https://github.com/ExtremeFiretop/Reqestra/issues/108)
+* **tests:** align servicing regressions with centralized security baseline ([#112](https://github.com/ExtremeFiretop/Reqestra/issues/112), [#113](https://github.com/ExtremeFiretop/Reqestra/issues/113)) ([27edc17](https://github.com/ExtremeFiretop/Reqestra/commit/27edc1784bc0229886e672123ef76313e20695a5)), closes [#110](https://github.com/ExtremeFiretop/Reqestra/issues/110) [#108](https://github.com/ExtremeFiretop/Reqestra/issues/108)
+
+
+
 ## [4.75.1](https://github.com/ExtremeFiretop/Reqestra/compare/v4.75.0...v4.75.1) (2026-11-30)
 
 
@@ -285,15 +296,6 @@
 ### Features
 
 * **cleanup:** expand descriptions and link media details ([a37b348](https://github.com/ExtremeFiretop/Reqestra/commit/a37b348159c457cdea71c0bfa98b7c3c6974ca91))
-
-
-
-## [4.68.17](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.16...v4.68.17) (2026-10-19)
-
-
-### Bug Fixes
-
-* **discover:** refill filtered carousel results ([a2f14f8](https://github.com/ExtremeFiretop/Reqestra/commit/a2f14f837bc0c11b8876067380a44a0a9b45963e))
 
 
 
