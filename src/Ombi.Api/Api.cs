@@ -60,6 +60,10 @@ namespace Ombi.Api
                     "ApiCache: Checking cache for {Method} {RequestUri}",
                     request.HttpMethod.Method, SafeUriForLogging(request.FullUri));
 
+                // GetOrAddAsync invokes our HTTP factory on a miss. Exceptions thrown by
+                // that factory are not cache failures and must not trigger a second send.
+                // In particular, cancelled or timed-out HTTP requests must propagate.
+                var requestFactoryFailed = false;
                 try
                 {
                     var wasSuccessful = true;
@@ -68,9 +72,17 @@ namespace Ombi.Api
                         Logger.LogDebug(
                             "ApiCache: MISS for {Method} {RequestUri}",
                             request.HttpMethod.Method, SafeUriForLogging(request.FullUri));
-                        var (value, requestSucceeded) = await ExecuteRequest<T>(request, cancellationToken);
-                        wasSuccessful = requestSucceeded;
-                        return value;
+                        try
+                        {
+                            var (value, requestSucceeded) = await ExecuteRequest<T>(request, cancellationToken);
+                            wasSuccessful = requestSucceeded;
+                            return value;
+                        }
+                        catch (Exception)
+                        {
+                            requestFactoryFailed = true;
+                            throw;
+                        }
                     }, DateTimeOffset.UtcNow.Add(request.CacheDuration.Value));
 
                     // Don't keep unsuccessful responses in the cache, otherwise a transient
@@ -83,9 +95,21 @@ namespace Ombi.Api
 
                     return cachedResult;
                 }
+                catch (OperationCanceledException)
+                {
+                    // Includes TaskCanceledException from HTTP timeouts. Never misreport a
+                    // cancellation as a cache failure or issue a duplicate network call.
+                    throw;
+                }
+                catch (Exception) when (requestFactoryFailed)
+                {
+                    // The HTTP factory failed, not the cache. Preserve the original
+                    // exception and let the caller decide whether to retry.
+                    throw;
+                }
                 catch (JsonException ex)
                 {
-                    // Deserialization failed - evict cache and retry
+                    // Deserialization failed within the cache layer itself.
                     Logger.LogWarning(ex,
                         "ApiCache: Deserialization failed for {RequestUri}, evicting and retrying",
                         SafeUriForLogging(request.FullUri));
@@ -94,7 +118,7 @@ namespace Ombi.Api
                 }
                 catch (Exception ex)
                 {
-                    // Cache service failed - log and proceed without cache
+                    // Genuine cache service failure: bypass the cache for one request.
                     Logger.LogWarning(ex,
                         "ApiCache: Cache read failed for {RequestUri}, proceeding without cache",
                         SafeUriForLogging(request.FullUri));

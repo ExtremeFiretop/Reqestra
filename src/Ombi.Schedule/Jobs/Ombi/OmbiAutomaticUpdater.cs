@@ -27,6 +27,7 @@ namespace Ombi.Schedule.Jobs.Ombi
 {
     public class OmbiAutomaticUpdater : IOmbiAutomaticUpdater
     {
+        public const string ManualUpdateJobDataKey = "manualUpdate";
         public OmbiAutomaticUpdater(ILogger<OmbiAutomaticUpdater> log, IChangeLogProcessor service,
             ISettingsService<UpdateSettings> s, IProcessProvider proc, IApplicationConfigRepository appConfig,
             INotificationHubService notificationHubService)
@@ -145,7 +146,9 @@ namespace Ombi.Schedule.Jobs.Ombi
             Logger.LogDebug(LoggingEvents.Updater, "Starting Update job");
 
             var settings = await Settings.GetSettingsAsync();
-            if (!settings.AutoUpdateEnabled && !settings.TestMode)
+            var manualUpdate = job?.MergedJobDataMap?.ContainsKey(ManualUpdateJobDataKey) == true
+                && job.MergedJobDataMap.GetBoolean(ManualUpdateJobDataKey);
+            if (!settings.AutoUpdateEnabled && !settings.TestMode && !manualUpdate)
             {
                 Logger.LogDebug(LoggingEvents.Updater, "Auto update is not enabled");
                 return;
@@ -305,6 +308,14 @@ namespace Ombi.Schedule.Jobs.Ombi
                             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
                             UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
                             UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+                        // Tar extractors do not always preserve executable bits.
+                        var stagedApp = Path.Combine(tempPath, "Ombi");
+                        if (!File.Exists(stagedApp))
+                            throw new FileNotFoundException("The packaged Unix Reqestra executable is missing.", stagedApp);
+                        File.SetUnixFileMode(stagedApp,
+                            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                            UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                            UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
                     }
 
                     // There must be an update
@@ -313,7 +324,7 @@ namespace Ombi.Schedule.Jobs.Ombi
                         UseShellExecute = false,
                         CreateNoWindow = true, // Ignored if UseShellExecute is set to true
                         FileName = updaterFile,
-                        Arguments = GetArgs(settings),
+                        Arguments = GetArgs(settings, serverVersion),
                         WorkingDirectory = tempPath,
                     };
                     //if (settings.Username.HasValue())
@@ -324,9 +335,21 @@ namespace Ombi.Schedule.Jobs.Ombi
                     //{
                     //    start.Password = settings.Password.ToSecureString();
                     //}
-                    using (var proc = new Process { StartInfo = start })
+                    if (settings.WindowsService)
                     {
-                        proc.Start();
+                        // NSSM kills the entire Reqestra process tree on service stop.
+                        // Use a demand-start Windows task so the updater survives that stop.
+                        WindowsServiceUpdaterLauncher.Launch(start);
+                        Logger.LogInformation(LoggingEvents.Updater,
+                            "Detached Windows service updater was successfully scheduled.");
+                    }
+                    else
+                    {
+                        using var proc = new Process { StartInfo = start };
+                        if (!proc.Start())
+                        {
+                            throw new InvalidOperationException("Unable to launch Reqestra updater.");
+                        }
                     }
 
 
@@ -379,7 +402,7 @@ namespace Ombi.Schedule.Jobs.Ombi
             return null;
         }
 
-        private string GetArgs(UpdateSettings settings)
+        private string GetArgs(UpdateSettings settings, string expectedVersion = null)
         {
             var url = _appConfig.Get(ConfigurationTypes.Url);
             var storage = _appConfig.Get(ConfigurationTypes.StoragePath);
@@ -390,6 +413,12 @@ namespace Ombi.Schedule.Jobs.Ombi
 
             var sb = new StringBuilder();
             sb.Append($"--applicationPath \"{currentLocation}\" --processname \"{processName}\" --processId {processId} ");
+            if (!string.IsNullOrWhiteSpace(expectedVersion))
+            {
+                if (!TryParseVersion(expectedVersion, out _))
+                    throw new InvalidOperationException("Release version cannot be used for native health verification.");
+                sb.Append($"--expectedVersion \"{expectedVersion}\" ");
+            }
 
             if (settings.WindowsService)
             {

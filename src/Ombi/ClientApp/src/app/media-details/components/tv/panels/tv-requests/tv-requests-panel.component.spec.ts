@@ -18,17 +18,12 @@ function createComponent() {
     const translateService = {
         instant: vi.fn((key: string) => key),
     };
-    const auth = {
-        claims: vi.fn().mockReturnValue({ name: "owner" }),
-    };
-
     const component = new TvRequestsPanelComponent(
         requestService as any,
         requestService2 as any,
         messageService as any,
         dialog as any,
         translateService as any,
-        auth as any,
     );
     component.canSelectQualityProfile = true;
 
@@ -101,16 +96,28 @@ describe("TvRequestsPanelComponent profile-aware retry", () => {
         expect(request.parentRequest.qualityOverride).toBe(0);
     });
 
-    it("does not offer profile retry for another user's request", () => {
-        const { component } = createComponent();
+    it("lets a selector retry someone else's approved TV request", async () => {
+        const { component, requestService2 } = createComponent();
         const request = {
+            id: 63,
             approved: true,
-            available: false,
+            available: true,
             denied: false,
+            qualityOverride: 3,
             requestedUser: { userName: "other-user" },
+            parentRequest: { qualityOverride: 3 },
         } as any;
 
-        expect(component.canRetryWithProfile(request)).toBe(false);
+        expect(component.canRetryWithProfile(request)).toBe(true);
+        await component.reProcessRequestWithProfile(request);
+        expect(requestService2.reprocessRequest).toHaveBeenCalledWith(63, RequestType.tvShow, false, 9);
+        expect(request.qualityOverride).toBe(9);
+    });
+
+    it("does not offer profile retry without SelectQualityProfile or a privileged role", () => {
+        const { component } = createComponent();
+        component.canSelectQualityProfile = false;
+        expect(component.canRetryWithProfile({ approved: true, denied: false } as any)).toBe(false);
     });
 
     it("does not offer profile retry while pending or denied", () => {

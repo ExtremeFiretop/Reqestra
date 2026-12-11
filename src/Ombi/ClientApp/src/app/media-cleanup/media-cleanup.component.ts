@@ -59,8 +59,7 @@ import {
         MatSelectModule,
         MatProgressSpinnerModule,
         MatTooltipModule,
-        RouterLink,
-        TvCleanupSelectionDialogComponent
+        RouterLink
     ]
 })
 export class MediaCleanupComponent implements OnInit, AfterViewInit, OnDestroy {

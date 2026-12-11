@@ -12,7 +12,7 @@ import { TranslateModule } from "@ngx-translate/core";
 import { finalize } from "rxjs/operators";
 
 import { IUpdateSettings, IUpdateModel, IAbout } from "../../interfaces";
-import { NotificationService, SettingsService } from "../../services";
+import { JobService, NotificationService, SettingsService } from "../../services";
 import { UpdateService } from "../../services/update.service";
 
 @Component({
@@ -38,7 +38,15 @@ export class UpdateComponent implements OnInit {
     public updateStatus: IUpdateModel;
     public about: IAbout;
     public checkingForUpdate = false;
+    public installingUpdate = false;
+    public updateRequested = false;
     private settings: IUpdateSettings;
+
+    // API versions may already start with "v". Add exactly one display prefix.
+    public formatVersion(version: string): string {
+        const normalized = (version ?? "").trim().replace(/^v+/i, "");
+        return normalized ? `v${normalized}` : "";
+    }
 
     public scheduleOptions = [
         { label: "Every 6 Hours", value: "0 0 0/6 1/1 * ? *" },
@@ -51,7 +59,8 @@ export class UpdateComponent implements OnInit {
         private settingsService: SettingsService,
         private updateService: UpdateService,
         private notificationService: NotificationService,
-        private fb: UntypedFormBuilder
+        private fb: UntypedFormBuilder,
+        private jobService: JobService
     ) {}
 
     public ngOnInit() {
@@ -89,6 +98,58 @@ export class UpdateComponent implements OnInit {
         });
     }
 
+    // Manual installation does not require the scheduled auto-update setting.
+    // Never submit while the user has unsaved settings or a request is pending.
+    public get canInstallUpdate(): boolean {
+        return !!this.updateStatus?.updateAvailable
+            && !!this.form
+            && this.form.valid
+            && !this.form.dirty
+            && !this.form.get("testMode")?.value
+            && !this.checkingForUpdate
+            && !this.installingUpdate
+            && !this.updateRequested;
+    }
+
+    public installUpdate(): void {
+        if (!this.canInstallUpdate) {
+            return;
+        }
+
+        const version = this.formatVersion(this.updateStatus.updateVersionString);
+        if (!window.confirm(
+            `Install Reqestra ${version} now? The application will disconnect and restart. ` +
+            "Ensure you have a current backup before proceeding."
+        )) {
+            return;
+        }
+
+        // The endpoint queues a Quartz job. A positive response means that the
+        // request was accepted, not that the installation has finished.
+        this.installingUpdate = true;
+        this.jobService.forceUpdate().pipe(
+            finalize(() => this.installingUpdate = false)
+        ).subscribe({
+            next: accepted => {
+                if (accepted) {
+                    this.updateRequested = true;
+                    this.notificationService.success(
+                        `Update to ${version} requested. Reqestra may disconnect while installing.`
+                    );
+                } else {
+                    this.notificationService.error(
+                        "The update was not queued (it may already be running)."
+                    );
+                }
+            },
+            error: () => {
+                this.notificationService.error(
+                    "Connection interrupted or request failed; check Reqestra logs before retrying."
+                );
+            }
+        });
+    }
+
     public onAutoUpdateToggle() {
         this.saveSettings();
     }
@@ -101,7 +162,7 @@ export class UpdateComponent implements OnInit {
             next: x => {
                 this.updateStatus = x;
                 if (x.updateAvailable) {
-                    this.notificationService.success(`Update available: v${x.updateVersionString}`);
+                    this.notificationService.success(`Update available: ${this.formatVersion(x.updateVersionString)}`);
                 } else {
                     this.notificationService.success("You are running the latest version.");
                 }
@@ -121,6 +182,8 @@ export class UpdateComponent implements OnInit {
         const merged = { ...this.settings, ...this.form.value };
         this.settingsService.saveUpdateSettings(merged).subscribe(result => {
             if (result) {
+                this.settings = merged;
+                this.form.markAsPristine();
                 this.notificationService.success("Successfully saved Update settings");
             } else {
                 this.notificationService.error("There was an error when saving the Update settings");

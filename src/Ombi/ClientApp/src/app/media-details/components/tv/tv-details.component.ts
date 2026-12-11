@@ -36,6 +36,7 @@ import { IssuesPanelComponent } from "../shared/issues-panel/issues-panel.compon
 import { ImageComponent } from "../../../components";
 import { OmbiDatePipe } from "../../../pipes/OmbiDatePipe";
 import { TranslateStatusPipe } from "../../../pipes/TranslateStatus";
+import { QualityProfileRequestDialogComponent } from "../../../shared/quality-profile-request-dialog/quality-profile-request-dialog.component";
 
 @Component({
     standalone: true,
@@ -78,6 +79,8 @@ export class TvDetailsComponent implements OnInit {
     public advancedOptions: IAdvancedData;
     public showAdvanced: boolean; // Set on the UI
     public canSelectQualityProfile = false;
+    public profileSearchBusy = false;
+    private managedTv = false;
     public requestType = RequestType.tvShow;
     public issuesEnabled: boolean;
     public cleanupOverview?: IMediaCleanupOverview;
@@ -116,7 +119,7 @@ export class TvDetailsComponent implements OnInit {
 
         this.issuesEnabled = this.settingsState.getIssue();
         this.isAdmin = this.auth.hasRole("admin") || this.auth.hasRole("poweruser");
-        this.canSelectQualityProfile = !this.isAdmin && this.auth.hasRole("SelectQualityProfile");
+        this.canSelectQualityProfile = this.isAdmin || this.auth.hasRole("SelectQualityProfile");
         this.manageOwnRequests = this.auth.hasRole('ManageOwnRequests');
 
         if (this.isAdmin) {
@@ -141,6 +144,8 @@ export class TvDetailsComponent implements OnInit {
             return;
         }
 
+        this.tvRequest = [];
+        this.showRequest = undefined;
         if (this.tv.requestId) {
             this.tvRequest = await this.requestService.getChildRequests(this.tv.requestId).toPromise();
             this.showRequest = this.tvRequest.length > 0 ? this.tvRequest[0].parentRequest : undefined;
@@ -148,12 +153,65 @@ export class TvDetailsComponent implements OnInit {
         }
 
         void this.loadCleanupContext();
+        void this.loadManagedProfileSearch();
 
         // const tvBanner = await this.imageService.getTvBanner(this.tvdbId).toPromise();
         if (this.tv.banner && this.tv.banner !== null && this.tv.banner !== undefined) {
             this.tv.background = this.sanitizer.bypassSecurityTrustStyle("url(https://image.tmdb.org/t/p/original" + this.tv.banner + ")");
         } else {
             this.tv.background = this.sanitizer.bypassSecurityTrustStyle("linear-gradient(rgba(0,0,0,.5), rgba(0,0,0,.5))");
+        }
+    }
+
+    private async loadManagedProfileSearch(): Promise<void> {
+        this.managedTv = false;
+        const tv = this.tv;
+        if (!this.canSelectQualityProfile || !tv?.id || tv.requestId || tv.available || tv.fullyAvailable || tv.partlyAvailable) return;
+        try {
+            const managed = await firstValueFrom(this.requestService2.isTvManagedForProfileSearch(tv.id));
+            if (this.tv === tv) this.managedTv = managed;
+        } catch { /* Advisory lookup only. */ }
+    }
+
+    public canSearchTvProfile(): boolean {
+        if (!this.canSelectQualityProfile || !this.tv || this.tv.denied) return false;
+        if (this.tv.requestId && !this.tvRequest?.length) return false;
+        if (!this.isAdmin && this.tvRequest?.some(request => !request.approved || request.denied)) return false;
+        return !!(this.tv.available || this.tv.fullyAvailable || this.tv.partlyAvailable || this.managedTv ||
+            this.tvRequest?.some(request => request.approved && !request.denied));
+    }
+
+    public async searchTvWithProfile(): Promise<void> {
+        if (!this.canSearchTvProfile() || this.profileSearchBusy) return;
+        const tv = this.tv;
+        this.profileSearchBusy = true;
+        try {
+            const scope = await firstValueFrom(this.requestService2.getTvProfileSearchScope(tv.id));
+            if (this.tv !== tv) return;
+            if (!scope?.length) {
+                this.messageService.send("No eligible monitored episodes were found in Sonarr. Import Plex-only content into Sonarr first or use an existing request's retry action.");
+                return;
+            }
+            const dialog = this.dialog.open(QualityProfileRequestDialogComponent, {
+                width: "460px",
+                data: { type: RequestType.tvShow, mediaLevel: true, tvScope: scope, requireExplicitSelection: true },
+                panelClass: "modal-panel",
+            });
+            const selection = await firstValueFrom(dialog.afterClosed());
+            if (!selection || selection.profileId == null || selection.profileId < 0 || this.tv !== tv) return;
+            const result = await firstValueFrom(this.requestService2.searchManagedTv(tv.id, selection.profileId,
+                selection.seasonNumber, selection.episodeNumber));
+            if (result.result) {
+                this.messageService.send(result.message || "Sonarr accepted the profile search.");
+                if (result.requestId && this.tv === tv) {
+                    try { await this.load(); }
+                    catch { this.messageService.send("Request saved. Reload this page to see its details."); }
+                }
+            } else this.messageService.sendRequestEngineResultError(result);
+        } catch {
+            this.messageService.send("Profile search could not be confirmed. Check Sonarr before retrying.");
+        } finally {
+            this.profileSearchBusy = false;
         }
     }
 

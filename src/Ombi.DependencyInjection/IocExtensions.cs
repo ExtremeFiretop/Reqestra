@@ -241,6 +241,7 @@ namespace Ombi.DependencyInjection
             services.AddSingleton<IMediaCacheService, MediaCacheService>();
             services.AddScoped<IImageService, ImageService>();
             services.AddScoped<IRequestLimitService, RequestLimitService>();
+            services.AddScoped<IProfileSearchRequestRecorder, ProfileSearchRequestRecorder>();
 
             services.AddTransient<IDiscordNotification, DiscordNotification>();
             services.AddTransient<IEmailNotification, EmailNotification>();

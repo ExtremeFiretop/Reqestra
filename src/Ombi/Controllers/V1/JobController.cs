@@ -37,8 +37,11 @@ namespace Ombi.Controllers.V1
         public async Task<bool> ForceUpdate()
         {
 
-            await OmbiQuartz.TriggerJob(nameof(IOmbiAutomaticUpdater), "System");
-            return true;
+            // A manual admin request must work even if scheduled auto-update is disabled.
+            // Return false when the job is already executing instead of claiming it was queued.
+            return await OmbiQuartz.TriggerJobIfNotRunning(
+                nameof(IOmbiAutomaticUpdater), "System",
+                new Dictionary<string, object> { { OmbiAutomaticUpdater.ManualUpdateJobDataKey, true } });
         }
 
         /// <summary>

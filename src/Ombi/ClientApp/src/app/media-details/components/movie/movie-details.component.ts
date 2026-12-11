@@ -17,7 +17,7 @@ import { ICrewViewModel, ISearchMovieResultV2 } from '../../../interfaces/ISearc
 import { MatDialog } from '@angular/material/dialog';
 import { YoutubeTrailerComponent } from '../shared/youtube-trailer.component';
 import { AuthService } from '../../../auth/auth.service';
-import { IMovieRequests, RequestType, IAdvancedData, IMediaCleanupActionResult, IMediaCleanupItem, IMediaCleanupOverview, CommunityCleanupMode, MediaCleanupStatus, MediaCleanupVoteType, OwnRequestRemovalMode } from '../../../interfaces';
+import { IMovieRequests, RequestType, RequestCombination, IAdvancedData, IMediaCleanupActionResult, IMediaCleanupItem, IMediaCleanupOverview, CommunityCleanupMode, MediaCleanupStatus, MediaCleanupVoteType, OwnRequestRemovalMode } from '../../../interfaces';
 import { DenyDialogComponent } from '../shared/deny-dialog/deny-dialog.component';
 import { NewIssueComponent } from '../shared/new-issue/new-issue.component';
 import { TranslateService } from '@ngx-translate/core';
@@ -84,6 +84,9 @@ export class MovieDetailsComponent implements OnInit {
 	public advancedOptions: IAdvancedData;
 	public showAdvanced: boolean; // Set on the UI
 	public canSelectQualityProfile = false;
+	private managedMovie = false;
+	private managedMovie4K = false;
+	public profileSearchBusy = false;
 	public issuesEnabled: boolean;
 	public roleName4k = 'Request4KMovie';
 	public is4KEnabled = false;
@@ -143,7 +146,7 @@ export class MovieDetailsComponent implements OnInit {
 		this.is4KEnabled = this.featureFacade.is4kEnabled();
 		this.issuesEnabled = this.settingsState.getIssue();
 		this.isAdmin = this.auth.hasRole('admin') || this.auth.hasRole('poweruser');
-		this.canSelectQualityProfile = !this.isAdmin && this.auth.hasRole('SelectQualityProfile');
+		this.canSelectQualityProfile = this.isAdmin || this.auth.hasRole('SelectQualityProfile');
 
 		if (this.isAdmin) {
 			this.showAdvanced = await firstValueFrom(this.radarrService.isRadarrEnabled());
@@ -161,6 +164,7 @@ export class MovieDetailsComponent implements OnInit {
 				}
 				this.loadBanner();
 				void this.loadCleanupContext();
+				void this.loadManagedProfileSearch();
 			});
 		} else {
 			this.searchService.getFullMovieDetails(this.theMovidDbId).subscribe(async (x) => {
@@ -175,6 +179,7 @@ export class MovieDetailsComponent implements OnInit {
 				}
 				this.loadBanner();
 				void this.loadCleanupContext();
+				void this.loadManagedProfileSearch();
 			});
 		}
 	}
@@ -507,61 +512,90 @@ export class MovieDetailsComponent implements OnInit {
 		});
 	}
 
+	private hasVariantRequest(is4K: boolean): boolean {
+		if (!this.movieRequest) return false;
+		return is4K ? !!this.movieRequest.has4KRequest : this.movieRequest.requestCombination !== RequestCombination.FourK;
+	}
+
+	private async loadManagedProfileSearch(): Promise<void> {
+		this.managedMovie = this.managedMovie4K = false;
+		if (!this.canSelectQualityProfile || !this.movie?.id) return;
+		const movie = this.movie;
+		try {
+			if (!movie.available && !this.hasVariantRequest(false) && !movie.requested && (!movie.requestId || !!this.movieRequest)) {
+				const managed = await firstValueFrom(this.requestService2.isMovieManagedForProfileSearch(movie.id, false));
+				if (this.movie === movie) this.managedMovie = managed;
+			}
+		} catch { /* Advisory lookup; server validates all mutations. */ }
+		try {
+			if (this.is4KEnabled && !movie.available4K && !this.hasVariantRequest(true) && !movie.has4KRequest) {
+				const managed = await firstValueFrom(this.requestService2.isMovieManagedForProfileSearch(movie.id, true));
+				if (this.movie === movie) this.managedMovie4K = managed;
+			}
+		} catch { /* Advisory lookup; server validates all mutations. */ }
+	}
+
 	public canRetryWithProfile(is4K: boolean): boolean {
-		if (!this.canSelectQualityProfile || !this.movieRequest || !this.movieRequest.requestedUser) {
-			return false;
+		if (!this.canSelectQualityProfile) return false;
+		if (this.hasVariantRequest(is4K)) {
+			const approved = is4K ? this.movieRequest.approved4K : this.movieRequest.approved;
+			const denied = is4K ? this.movieRequest.denied4K : this.movieRequest.denied;
+			return approved && !denied;
 		}
-
-		const currentUsername = this.auth.claims()?.name;
-		const ownsRequest = !!currentUsername &&
-			this.movieRequest.requestedUser.userName?.toUpperCase() === currentUsername.toUpperCase();
-		const approved = is4K ? this.movieRequest.approved4K : this.movieRequest.approved;
-		const denied = is4K ? this.movieRequest.denied4K : this.movieRequest.denied;
-		const requested = is4K ? this.movieRequest.has4KRequest : true;
-
-		return ownsRequest && requested && approved && !denied;
+		// Do not turn a failed request lookup into an approval bypass.
+		if (!this.movie || (this.movie.requestId && !this.movieRequest) ||
+			(is4K ? this.movie.has4KRequest || this.movie.denied4K : this.movie.requested || this.movie.denied)) return false;
+		return is4K ? !!this.movie.available4K || this.managedMovie4K : !!this.movie.available || this.managedMovie;
 	}
 
 	public async reProcessRequestWithProfile(is4K: boolean): Promise<void> {
-		if (!this.canRetryWithProfile(is4K)) {
-			return;
-		}
-
-		const currentProfileId = is4K
-			? this.movieRequest.qualityOverride4K
-			: this.movieRequest.qualityOverride;
-		const profileDialog = this.dialog.open(QualityProfileRequestDialogComponent, {
-			width: '460px',
-			data: {
-				type: RequestType.movie,
-				is4K,
-				initialProfileId: currentProfileId,
-				requireExplicitSelection: true,
-			},
-			panelClass: 'modal-panel',
-		});
-		const profileSelection = await firstValueFrom(profileDialog.afterClosed());
-		if (!profileSelection || profileSelection.profileId == null || profileSelection.profileId < 0) {
-			return;
-		}
-
-		const result = await firstValueFrom(
-			this.requestService2.reprocessRequest(
-				this.movieRequest.id,
-				RequestType.movie,
-				is4K,
-				profileSelection.profileId,
-			),
-		);
-		if (result.result) {
-			if (is4K) {
-				this.movieRequest.qualityOverride4K = profileSelection.profileId;
+		if (!this.canRetryWithProfile(is4K) || this.profileSearchBusy) return;
+		const request = this.hasVariantRequest(is4K) ? this.movieRequest : undefined;
+		const movie = this.movie;
+		this.profileSearchBusy = true;
+		try {
+			const currentProfileId = is4K ? request?.qualityOverride4K : request?.qualityOverride;
+			const profileDialog = this.dialog.open(QualityProfileRequestDialogComponent, {
+				width: '460px',
+				data: {
+					type: RequestType.movie,
+					is4K,
+					initialProfileId: currentProfileId,
+					requireExplicitSelection: true,
+					...(request ? {} : { mediaLevel: true }),
+				},
+				panelClass: 'modal-panel',
+			});
+			const profileSelection = await firstValueFrom(profileDialog.afterClosed());
+			if (!profileSelection || profileSelection.profileId == null || profileSelection.profileId < 0 || this.movie !== movie) return;
+			const result = await firstValueFrom(request
+				? this.requestService2.reprocessRequest(request.id, RequestType.movie, is4K, profileSelection.profileId)
+				: this.requestService2.searchManagedMovie(movie.id, is4K, profileSelection.profileId));
+			if (result.result) {
+				if (request) {
+					if (is4K) request.qualityOverride4K = profileSelection.profileId;
+					else request.qualityOverride = profileSelection.profileId;
+				}
+				this.messageService.send(result.message ? result.message : this.translate.instant('Requests.SuccessfullyReprocessed'), 'Ok');
+				if (!request && result.requestId && this.movie === movie) {
+					movie.requestId = result.requestId;
+					this.hasRequest = true;
+					if (is4K) movie.has4KRequest = true;
+					else movie.requested = true;
+					try {
+						const created = await this.requestService.getMovieRequest(result.requestId);
+						if (this.movie === movie) this.movieRequest = created;
+					} catch {
+						this.messageService.send('Request saved. Reload this page to see its details.');
+					}
+				}
 			} else {
-				this.movieRequest.qualityOverride = profileSelection.profileId;
+				this.messageService.sendRequestEngineResultError(result);
 			}
-			this.messageService.send(result.message ? result.message : this.translate.instant('Requests.SuccessfullyReprocessed'), 'Ok');
-		} else {
-			this.messageService.sendRequestEngineResultError(result);
+		} catch {
+			this.messageService.send('Profile search could not be confirmed. Check Radarr before retrying.');
+		} finally {
+			this.profileSearchBusy = false;
 		}
 	}
 

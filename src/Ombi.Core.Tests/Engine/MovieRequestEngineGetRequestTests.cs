@@ -127,6 +127,18 @@ namespace Ombi.Core.Tests.Engine
         }
 
         [Test]
+        public async Task GetRequest_HideEnabled_ProfileSelector_CanSeeOtherUsersRequest()
+        {
+            _userManager.Setup(x => x.IsInRoleAsync(It.IsAny<OmbiUser>(), OmbiRoles.SelectQualityProfile))
+                .ReturnsAsync(true);
+
+            var result = await _engine.GetRequest(2);
+
+            Assert.That(result, Is.Not.Null);
+            Assert.That(result.Id, Is.EqualTo(2));
+        }
+
+        [Test]
         public async Task GetRequest_RequestDoesNotExist_ReturnsNull()
         {
             _settings.HideRequestsUsers = false;

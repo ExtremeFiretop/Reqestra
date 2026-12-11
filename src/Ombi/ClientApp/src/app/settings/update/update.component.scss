@@ -36,3 +36,11 @@ mat-form-field {
 .field-spacing {
     padding-bottom: 1.25rem;
 }
+
+// Keep independent check/install actions visually distinct and responsive.
+.update-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 12px;
+}

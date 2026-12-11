@@ -1,7 +1,7 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
 
     <IsPackable>false</IsPackable>
 
@@ -22,6 +22,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Ombi.Schedule\Ombi.Schedule.csproj" />
+    <!-- The helper assembly also contains Ombi.Updater.IProcessProvider.
+         Isolate native updater types from scheduler test references. -->
+    <ProjectReference Include="..\Ombi.Updater\Ombi.Updater.csproj">
+      <Aliases>ReqestraNativeUpdater</Aliases>
+    </ProjectReference>
     <ProjectReference Include="..\Ombi.Test.Common\Ombi.Test.Common.csproj" />
     <ProjectReference Include="..\Ombi.Tests\Ombi.Tests.csproj" />
   </ItemGroup>

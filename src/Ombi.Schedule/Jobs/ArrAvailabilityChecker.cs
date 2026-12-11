@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Linq;
@@ -24,8 +24,8 @@ namespace Ombi.Schedule.Jobs.Radarr
     {
         private readonly IExternalRepository<RadarrCache> _radarrRepo;
         private readonly IExternalRepository<SonarrCache> _sonarrRepo;
-        private readonly ISettingsService<RadarrSettings> _radarrSettings;
-        private readonly ISettingsService<SonarrSettings> _sonarrSettings;
+        private readonly ISettingsService<RadarrSettings> _arrRadarrSettings;
+        private readonly ISettingsService<SonarrSettings> _arrSonarrSettings;
         private readonly IExternalRepository<SonarrEpisodeCache> _sonarrEpisodeRepo;
         private readonly IMovieRequestRepository _movies;
         private readonly IFeatureService _featureService;
@@ -46,14 +46,14 @@ namespace Ombi.Schedule.Jobs.Radarr
             _sonarrRepo = sonarrRepo;
             _sonarrEpisodeRepo = sonarrEpisodeRepo;
             _movies = movies;
-            _radarrSettings = radarrSettings;
-            _sonarrSettings = sonarrSettings;
+            _arrRadarrSettings = radarrSettings;
+            _arrSonarrSettings = sonarrSettings;
             _featureService = featureService;
         }
         public async Task Execute(IJobExecutionContext job)
         {
-            var radarrSettings = await _radarrSettings.GetSettingsAsync();
-            var sonarrSettings = await _sonarrSettings.GetSettingsAsync();
+            var radarrSettings = await _arrRadarrSettings.GetSettingsAsync();
+            var sonarrSettings = await _arrSonarrSettings.GetSettingsAsync();
 
             if (radarrSettings.ScanForAvailability)
             {

@@ -1,3 +1,177 @@
+## [4.75.4](https://github.com/ExtremeFiretop/Reqestra/compare/v4.75.3...v4.75.4) (2026-12-11)
+
+
+### Bug Fixes
+
+* **security:** remediate vulnerable Microsoft.Bcl.Cryptography dependency ([#112](https://github.com/ExtremeFiretop/Reqestra/issues/112)) ([bcc0ee8](https://github.com/ExtremeFiretop/Reqestra/commit/bcc0ee870e5c9d644b793367666765d4062cbd7e))
+
+
+
+## [4.75.3](https://github.com/ExtremeFiretop/Reqestra/compare/v4.75.2...v4.75.3) (2026-12-10)
+
+
+### Bug Fixes
+
+* **ci:** decouple native release publication from Docker completion ([e933931](https://github.com/ExtremeFiretop/Reqestra/commit/e9339310e5ee89aac096622c9cff43ae26ab2872))
+
+
+
+## [4.75.2](https://github.com/ExtremeFiretop/Reqestra/compare/v4.75.1...v4.75.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **security:** handle historical prereleases in .NET servicing metadata ([#113](https://github.com/ExtremeFiretop/Reqestra/issues/113)) ([2163ee7](https://github.com/ExtremeFiretop/Reqestra/commit/2163ee7cb70622f66c6209c3ae438417418c65a4))
+* **security:** service .NET 10 and enforce release runtime verification ([#112](https://github.com/ExtremeFiretop/Reqestra/issues/112), [#113](https://github.com/ExtremeFiretop/Reqestra/issues/113)) ([0a26c40](https://github.com/ExtremeFiretop/Reqestra/commit/0a26c407033c5f6bd260a45b50461983eb037127)), closes [#108](https://github.com/ExtremeFiretop/Reqestra/issues/108)
+* **tests:** align servicing regressions with centralized security baseline ([#112](https://github.com/ExtremeFiretop/Reqestra/issues/112), [#113](https://github.com/ExtremeFiretop/Reqestra/issues/113)) ([27edc17](https://github.com/ExtremeFiretop/Reqestra/commit/27edc1784bc0229886e672123ef76313e20695a5)), closes [#110](https://github.com/ExtremeFiretop/Reqestra/issues/110) [#108](https://github.com/ExtremeFiretop/Reqestra/issues/108)
+
+
+
+## [4.75.1](https://github.com/ExtremeFiretop/Reqestra/compare/v4.75.0...v4.75.1) (2026-11-30)
+
+
+### Bug Fixes
+
+* Create personal requests for request-independent profile searches ([#63](https://github.com/ExtremeFiretop/Reqestra/issues/63)) ([c590f02](https://github.com/ExtremeFiretop/Reqestra/commit/c590f02f940d157e11f69e2f65ed9d388f9f52ba))
+
+
+
+# [4.75.0](https://github.com/ExtremeFiretop/Reqestra/compare/v4.74.2...v4.75.0) (2026-11-30)
+
+
+### Features
+
+* Enable media-level profile search without existing requests ([#63](https://github.com/ExtremeFiretop/Reqestra/issues/63)) ([9b2aac0](https://github.com/ExtremeFiretop/Reqestra/commit/9b2aac06398b83e93b362fad48b976e49f4811f0))
+
+
+
+## [4.74.2](https://github.com/ExtremeFiretop/Reqestra/compare/v4.74.1...v4.74.2) (2026-11-30)
+
+
+### Bug Fixes
+
+* Correct profile retry permissions for Admin, PowerUser and cross-user requests ([#63](https://github.com/ExtremeFiretop/Reqestra/issues/63)) ([127a6ac](https://github.com/ExtremeFiretop/Reqestra/commit/127a6acf141585b921641a8356fbea841ee978a5))
+
+
+
+## [4.74.1](https://github.com/ExtremeFiretop/Reqestra/compare/v4.74.0...v4.74.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **updater:** test release ([a22253a](https://github.com/ExtremeFiretop/Reqestra/commit/a22253ae3ee101b8652d509d3714f45a68440680))
+
+
+
+# [4.74.0](https://github.com/ExtremeFiretop/Reqestra/compare/v4.73.1...v4.74.0) (2026-11-29)
+
+
+### Bug Fixes
+
+* **updater-ui:** normalize version prefixes and space update actions ([1aa9278](https://github.com/ExtremeFiretop/Reqestra/commit/1aa9278e97a1a84fb31e315be0fba1024ba5ee1e))
+* **updater:** repair cross-platform CI for transactional updates ([baeaa93](https://github.com/ExtremeFiretop/Reqestra/commit/baeaa93a23bfc0ac0d3b32188feb2e8050f6bb98))
+
+
+### Features
+
+* **updater:** add verified backup rollback and cross-platform health gates ([2729840](https://github.com/ExtremeFiretop/Reqestra/commit/2729840b11ab9b8c938139c4b5458299319e0e79))
+
+
+
+## [4.73.1](https://github.com/ExtremeFiretop/Reqestra/compare/v4.73.0...v4.73.1) (2026-11-29)
+
+
+### Bug Fixes
+
+* **updater:** validate NSSM detached updater with test release ([908d4de](https://github.com/ExtremeFiretop/Reqestra/commit/908d4de880b6bf9460d5e65cc7b71de09c50a3f0))
+
+
+
+# [4.73.0](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.7...v4.73.0) (2026-11-29)
+
+
+### Features
+
+* **updater:** add administrator manual install action to update settings ([9c723fe](https://github.com/ExtremeFiretop/Reqestra/commit/9c723fe7de72c5c9eb5274360826b52c855f73eb)), closes [#106](https://github.com/ExtremeFiretop/Reqestra/issues/106)
+
+
+
+## [4.72.7](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.6...v4.72.7) (2026-11-29)
+
+
+### Bug Fixes
+
+* **updater:** validate NSSM detached updater with test release ([b586680](https://github.com/ExtremeFiretop/Reqestra/commit/b5866809f53165a5bb47a26497267c7f443a961f))
+
+
+
+## [4.72.6](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.5...v4.72.6) (2026-11-29)
+
+
+### Bug Fixes
+
+* **ci:** rotate release versioning concurrency group ([a6f3ea2](https://github.com/ExtremeFiretop/Reqestra/commit/a6f3ea2eca503d1338e620d100acba9c048f40ca))
+* **updater:** prevent NSSM from terminating the Windows service updater ([6559b7f](https://github.com/ExtremeFiretop/Reqestra/commit/6559b7fa49176e5d7b95265657e2b8234e275a9e)), closes [#106](https://github.com/ExtremeFiretop/Reqestra/issues/106)
+
+
+
+## [4.72.5](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.4...v4.72.5) (2026-11-29)
+
+
+
+## [4.72.4](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.3...v4.72.4) (2026-11-29)
+
+
+### Bug Fixes
+
+* **ci:** replace .NET 5 release versioning with SDK 10 properties ([5097061](https://github.com/ExtremeFiretop/Reqestra/commit/50970619e084c1c741872aa3761f8d259cc697ce)), closes [#109](https://github.com/ExtremeFiretop/Reqestra/issues/109)
+
+
+
+## [4.72.3](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.2...v4.72.3) (2026-11-29)
+
+
+### Bug Fixes
+
+* **deps:** align Reqestra web dependencies with .NET 10 ([0107d7f](https://github.com/ExtremeFiretop/Reqestra/commit/0107d7f880063cc8c12d9512817f42cf7c37d6a8)), closes [#107](https://github.com/ExtremeFiretop/Reqestra/issues/107)
+
+
+
+## [4.72.2](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.1...v4.72.2) (2026-11-29)
+
+
+
+## [4.72.1](https://github.com/ExtremeFiretop/Reqestra/compare/v4.72.0...v4.72.1) (2026-11-28)
+
+
+
+# [4.72.0](https://github.com/ExtremeFiretop/Reqestra/compare/v4.71.7...v4.72.0) (2026-11-28)
+
+
+### Features
+
+* upgrade Reqestra and updater to .NET 10 ([2a92968](https://github.com/ExtremeFiretop/Reqestra/commit/2a929687752ec8c57437759ada56e0d6b1a3ea2a))
+
+
+
+## [4.71.7](https://github.com/ExtremeFiretop/Reqestra/compare/v4.71.6...v4.71.7) (2026-11-28)
+
+
+### Bug Fixes
+
+* **ci:** upgrade Cypress for Chrome 158 compatibility ([a215ead](https://github.com/ExtremeFiretop/Reqestra/commit/a215eadac74ae5d37b679c3067566ea31cb94c1a))
+
+
+
+## [4.71.6](https://github.com/ExtremeFiretop/Reqestra/compare/v4.71.5...v4.71.6) (2026-11-28)
+
+
+### Bug Fixes
+
+* **api:** stop retrying cancelled cache-backed requests ([350f6b7](https://github.com/ExtremeFiretop/Reqestra/commit/350f6b7155980f4a8c1dea55fef486e3080ff406)), closes [#102](https://github.com/ExtremeFiretop/Reqestra/issues/102)
+
+
+
 ## [4.71.5](https://github.com/ExtremeFiretop/Reqestra/compare/v4.71.4...v4.71.5) (2026-11-22)
 
 
@@ -127,180 +301,6 @@
 ### Bug Fixes
 
 * **cleanup:** only expand truncated descriptions ([a547541](https://github.com/ExtremeFiretop/Reqestra/commit/a547541184be79d90addbe3047e29b4310e7153e))
-
-
-
-## [4.69.1](https://github.com/ExtremeFiretop/Reqestra/compare/v4.69.0...v4.69.1) (2026-10-19)
-
-
-
-# [4.69.0](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.17...v4.69.0) (2026-10-19)
-
-
-### Features
-
-* **cleanup:** expand descriptions and link media details ([a37b348](https://github.com/ExtremeFiretop/Reqestra/commit/a37b348159c457cdea71c0bfa98b7c3c6974ca91))
-
-
-
-## [4.68.17](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.16...v4.68.17) (2026-10-19)
-
-
-### Bug Fixes
-
-* **discover:** refill filtered carousel results ([a2f14f8](https://github.com/ExtremeFiretop/Reqestra/commit/a2f14f837bc0c11b8876067380a44a0a9b45963e))
-
-
-
-## [4.68.16](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.15...v4.68.16) (2026-10-19)
-
-
-### Bug Fixes
-
-* **discover:** stabilize deferred carousel sizing ([af616a8](https://github.com/ExtremeFiretop/Reqestra/commit/af616a833b37f215ea60f56a0cf339d1d8c415ef))
-
-
-
-## [4.68.15](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.14...v4.68.15) (2026-10-19)
-
-
-### Bug Fixes
-
-* **discover:** use responsive carousel slot sizing ([2543e8a](https://github.com/ExtremeFiretop/Reqestra/commit/2543e8af781bd4ad6241a640ae5d88f6f06600ef)), closes [#86](https://github.com/ExtremeFiretop/Reqestra/issues/86)
-
-
-
-## [4.68.14](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.13...v4.68.14) (2026-10-19)
-
-
-### Bug Fixes
-
-* **discover:** normalize recently requested spacing ([13be3f9](https://github.com/ExtremeFiretop/Reqestra/commit/13be3f98fc4107b93c79515085bf0c1a3ad70d28))
-
-
-
-## [4.68.13](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.12...v4.68.13) (2026-10-19)
-
-
-### Bug Fixes
-
-* **discover:** clarify popular and trending headings ([18bb688](https://github.com/ExtremeFiretop/Reqestra/commit/18bb6883e75a393862bffbc5a4852bad1cacfa6d))
-* **discover:** hide empty recently requested results ([573e254](https://github.com/ExtremeFiretop/Reqestra/commit/573e254df10172c4f0a71b251c3887f1c9c3f1b3))
-
-
-
-## [4.68.12](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.11...v4.68.12) (2026-10-18)
-
-
-### Bug Fixes
-
-* **discover:** restore resilient seasonal discovery ([20118ad](https://github.com/ExtremeFiretop/Reqestra/commit/20118ad5bb2042b17a027515ff0d068eca032831))
-
-
-
-## [4.68.11](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.10...v4.68.11) (2026-10-15)
-
-
-### Bug Fixes
-
-* **notifications:** retry transient standard email failures ([19d48f8](https://github.com/ExtremeFiretop/Reqestra/commit/19d48f85931fcc16cadc6b90d8d2934be3dc0000))
-
-
-
-## [4.68.10](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.9...v4.68.10) (2026-10-15)
-
-
-
-## [4.68.9](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.8...v4.68.9) (2026-10-15)
-
-
-### Reverts
-
-* Revert "Add files via upload" ([da1b034](https://github.com/ExtremeFiretop/Reqestra/commit/da1b034f08e82b4b39b2b4d6e06fb0f6304e2c4f))
-
-
-
-## [4.68.8](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.7...v4.68.8) (2026-10-14)
-
-
-### Bug Fixes
-
-* **navigation:** close mobile menu after selection ([5226d68](https://github.com/ExtremeFiretop/Reqestra/commit/5226d68f75b67a4ffd71d0c4ac66a128ee763b5b))
-
-
-
-## [4.68.7](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.6...v4.68.7) (2026-10-12)
-
-
-### Bug Fixes
-
-* **requests:** separate standby from importing ([2420b6d](https://github.com/ExtremeFiretop/Reqestra/commit/2420b6d8bf51968f0b5fb54461413453ee64fe04))
-
-
-
-## [4.68.6](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.5...v4.68.6) (2026-10-11)
-
-
-### Bug Fixes
-
-* **requests:** classify Arr post-processing directly ([6d76b79](https://github.com/ExtremeFiretop/Reqestra/commit/6d76b79786d464c3718d5e9c4754107050267815))
-
-
-
-## [4.68.5](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.4...v4.68.5) (2026-10-11)
-
-
-### Bug Fixes
-
-* **discover:** center carousel cards consistently ([a8593be](https://github.com/ExtremeFiretop/Reqestra/commit/a8593be82464613295348f326757eae4ebf366b6))
-
-
-
-## [4.68.4](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.3...v4.68.4) (2026-10-11)
-
-
-### Bug Fixes
-
-* **discover:** normalize recently requested card size ([0fa3fde](https://github.com/ExtremeFiretop/Reqestra/commit/0fa3fdef53b9659f706c8c3394295a8d7a68a3a6))
-* **navigation:** make search action more discoverable ([bf2b655](https://github.com/ExtremeFiretop/Reqestra/commit/bf2b655808cfbe7d33de6ea5bd7a55a5298cac9b))
-* **requests:** contain mobile layout overflow ([5da8131](https://github.com/ExtremeFiretop/Reqestra/commit/5da81312defdaf4de2e6352538a84bc7d35e94ad))
-* **requests:** detect missed NZBGet unpacking transitions ([918b92f](https://github.com/ExtremeFiretop/Reqestra/commit/918b92f91b7c5a740a81cf73577f01e2f6c03477))
-
-
-
-## [4.68.3](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.2...v4.68.3) (2026-10-11)
-
-
-### Bug Fixes
-
-* **requests:** preserve active download ETA between samples ([71c0fa2](https://github.com/ExtremeFiretop/Reqestra/commit/71c0fa2740fb901b607c6b25a50466d583155430))
-
-
-
-## [4.68.2](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.1...v4.68.2) (2026-10-11)
-
-
-### Bug Fixes
-
-* **discover:** separate released and upcoming media ([ca11ff7](https://github.com/ExtremeFiretop/Reqestra/commit/ca11ff7b34fa6b0ee15aca5086465dcfcba62aeb))
-
-
-
-## [4.68.1](https://github.com/ExtremeFiretop/Reqestra/compare/v4.68.0...v4.68.1) (2026-10-11)
-
-
-### Bug Fixes
-
-* **requests:** detect NZBGet post-processing imports ([6100ff2](https://github.com/ExtremeFiretop/Reqestra/commit/6100ff2628cbf07eca5f367c4e02ce42ec53f58f))
-
-
-
-# [4.68.0](https://github.com/ExtremeFiretop/Reqestra/compare/v4.67.3...v4.68.0) (2026-10-11)
-
-
-### Features
-
-* **requests:** add importing lifecycle state ([ff91076](https://github.com/ExtremeFiretop/Reqestra/commit/ff910767003f9566750dd82e187ec40699bb0820))
 
 
 

@@ -266,7 +266,11 @@ namespace Ombi.Api.External.ExternalApis.Sonarr
 
         private async Task<CommandResult> Command(string apiKey, string baseUrl, object body)
         {
-            var request = new Request($"{ApiBaseUrl}Command/", baseUrl, HttpMethod.Post);
+            var request = new Request($"{ApiBaseUrl}Command/", baseUrl, HttpMethod.Post)
+            {
+                // An HTTP error payload must not deserialize into a successful command result.
+                DeserializeErrorResponse = false
+            };
             request.AddHeader("X-Api-Key", apiKey);
             request.AddJsonBody(body);
             return await Api.Request<CommandResult>(request);

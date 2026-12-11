@@ -206,7 +206,7 @@ namespace Ombi.Core.Tests.Engine.V2
         }
 
         [Test]
-        public async Task ReProcessRequest_ProfileUserCannotRetryAnotherUsersMovie()
+        public async Task ReProcessRequest_ProfileUserCanRetryAnotherUsersMovie()
         {
             var mocker = new AutoMocker();
             var user = new OmbiUser { Id = "owner-1", UserName = "owner" };
@@ -239,6 +239,45 @@ namespace Ombi.Core.Tests.Engine.V2
             mocker.Use(currentUser.Object);
             mocker.Use(userManager.Object);
             mocker.Use(requestService.Object);
+            movieRepository.Setup(x => x.Update(request)).Returns(Task.CompletedTask);
+            mocker.GetMock<IQualityProfileSelectionService>()
+                .Setup(x => x.IsValidRadarrProfile(7, false)).ReturnsAsync(true);
+            mocker.GetMock<IMovieSender>()
+                .Setup(x => x.Send(request, false))
+                .ReturnsAsync(new SenderResult { Success = true, Sent = true });
+
+            var subject = mocker.CreateInstance<MovieRequestEngine>();
+            var result = await subject.ReProcessRequest(request.Id, false, CancellationToken.None, 7);
+
+            Assert.That(result.Result, Is.True);
+            Assert.That(request.QualityOverride, Is.EqualTo(7));
+            movieRepository.Verify(x => x.Update(request), Times.Once);
+            mocker.GetMock<IMovieSender>().Verify(x => x.Send(request, false), Times.Once);
+        }
+
+        [Test]
+        public async Task ReProcessRequest_WithoutProfilePermission_CannotRetryAnotherUsersMovie()
+        {
+            var mocker = new AutoMocker();
+            var user = new OmbiUser { Id = "no-profile-user", UserName = "regular" };
+            var userManager = MockHelper.MockUserManager(new List<OmbiUser> { user });
+            userManager.Setup(x => x.IsInRoleAsync(user, It.IsAny<string>())).ReturnsAsync(false);
+            var currentUser = new Mock<ICurrentUser>();
+            currentUser.Setup(x => x.Username).Returns("regular");
+            currentUser.Setup(x => x.GetUser()).ReturnsAsync(user);
+
+            var request = new MovieRequests
+            {
+                Id = 49, RequestedUserId = "someone-else", Approved = true, QualityOverride = 3
+            };
+            var repo = new Mock<IMovieRequestRepository>();
+            repo.Setup(x => x.GetWithUser())
+                .Returns(new List<MovieRequests> { request }.AsQueryable().BuildMock());
+            var requestService = new Mock<IRequestServiceMain>();
+            requestService.Setup(x => x.MovieRequestService).Returns(repo.Object);
+            mocker.Use(currentUser.Object);
+            mocker.Use(userManager.Object);
+            mocker.Use(requestService.Object);
 
             var subject = mocker.CreateInstance<MovieRequestEngine>();
             var result = await subject.ReProcessRequest(request.Id, false, CancellationToken.None, 7);
@@ -246,8 +285,9 @@ namespace Ombi.Core.Tests.Engine.V2
             Assert.That(result.Result, Is.False);
             Assert.That(result.ErrorCode, Is.EqualTo(ErrorCode.NoPermissions));
             Assert.That(request.QualityOverride, Is.EqualTo(3));
-            movieRepository.Verify(x => x.Update(It.IsAny<MovieRequests>()), Times.Never);
-            mocker.GetMock<IMovieSender>().Verify(x => x.Send(It.IsAny<MovieRequests>(), It.IsAny<bool>()), Times.Never);
+            repo.Verify(x => x.Update(It.IsAny<MovieRequests>()), Times.Never);
+            mocker.GetMock<IMovieSender>()
+                .Verify(x => x.Send(It.IsAny<MovieRequests>(), It.IsAny<bool>()), Times.Never);
         }
 
         [Test]

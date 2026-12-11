@@ -1,0 +1,57 @@
+name: .NET 10 Servicing Audit
+
+# Read-only weekly signal: does NOT publish releases, modify versions, or
+# upgrade the EF providers. Self-contained binaries need a deliberate rebuild.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 15 * * 2'
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+          check-latest: true
+
+      - name: Verify release baseline
+        run: python3 scripts/verify-dotnet10-baseline.py
+
+      - name: Record currently serviced .NET SDK and runtimes
+        run: |
+          dotnet --info
+          dotnet --list-runtimes
+          echo '::notice::.NET 10 security patches reach self-contained Reqestra and updater binaries only after a new publish/release.'
+          {
+            echo '## .NET 10 servicing audit'
+            echo ''
+            echo "Installed SDK: $(dotnet --version)"
+            echo ''
+            echo 'Self-contained Windows/Linux/macOS application and updater binaries must be rebuilt and re-released to receive patched runtimes.'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Restore application for NuGet vulnerability analysis
+        run: dotnet restore src/Ombi/Ombi.csproj
+
+      - name: Report transitive package vulnerabilities (advisory)
+        # Nonblocking during the known EF Core 8/Pomelo transition. A human
+        # must review results; this workflow cannot certify package safety.
+        continue-on-error: true
+        run: dotnet list src/Ombi/Ombi.csproj package --vulnerable --include-transitive
+
+      - name: Restore updater for NuGet vulnerability analysis
+        run: dotnet restore src/Ombi.Updater/Ombi.Updater.csproj
+
+      - name: Report updater package vulnerabilities (advisory)
+        continue-on-error: true
+        run: dotnet list src/Ombi.Updater/Ombi.Updater.csproj package --vulnerable --include-transitive
+
+      - name: Detect newer Microsoft security servicing releases
+        if: always()
+        run: python3 scripts/verify-runtime-security.py check-upstream

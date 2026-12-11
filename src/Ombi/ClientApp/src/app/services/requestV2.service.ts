@@ -107,6 +107,32 @@ export class RequestServiceV2 extends ServiceHelpers {
         return this.http.post<IRequestEngineResult>(`${this.url}reprocess/${type}/${requestId}/${is4K}${profileQuery}`, undefined, { headers: this.headers });
     }
 
+    private get profileSearchUrl(): string {
+        return this.url.replace(/Requests\/$/, "ProfileSearch/");
+    }
+
+    public isMovieManagedForProfileSearch(tmdbId: number, is4K: boolean): Observable<boolean> {
+        return this.http.get<boolean>(`${this.profileSearchUrl}movie/${tmdbId}/${is4K}`, { headers: this.headers });
+    }
+
+    public isTvManagedForProfileSearch(tmdbId: number): Observable<boolean> {
+        return this.http.get<boolean>(`${this.profileSearchUrl}tv/${tmdbId}`, { headers: this.headers });
+    }
+
+    public getTvProfileSearchScope(tmdbId: number): Observable<{ seasonNumber: number; episodeNumber: number; title: string }[]> {
+        return this.http.get<{ seasonNumber: number; episodeNumber: number; title: string }[]>(`${this.profileSearchUrl}tv/${tmdbId}/scope`, { headers: this.headers });
+    }
+
+    public searchManagedMovie(tmdbId: number, is4K: boolean, profileId: number): Observable<IRequestEngineResult> {
+        return this.http.post<IRequestEngineResult>(`${this.profileSearchUrl}movie/${tmdbId}/${is4K}?qualityProfileId=${profileId}`, undefined, { headers: this.headers });
+    }
+
+    public searchManagedTv(tmdbId: number, profileId: number, seasonNumber?: number, episodeNumber?: number): Observable<IRequestEngineResult> {
+        const scope = (seasonNumber == null ? "" : `&seasonNumber=${seasonNumber}`) +
+            (episodeNumber == null ? "" : `&episodeNumber=${episodeNumber}`);
+        return this.http.post<IRequestEngineResult>(`${this.profileSearchUrl}tv/${tmdbId}?qualityProfileId=${profileId}${scope}`, undefined, { headers: this.headers });
+    }
+
     public requestMovieCollection(collectionId: number): Observable<IRequestEngineResult> {
         return this.http.post<IRequestEngineResult>(`${this.url}movie/collection/${collectionId}`, undefined, { headers: this.headers });
     }

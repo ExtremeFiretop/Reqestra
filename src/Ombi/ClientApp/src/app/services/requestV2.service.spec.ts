@@ -26,6 +26,16 @@ describe('RequestServiceV2', () => {
     mockHttp = mocks.mockHttp;
   });
 
+  it('uses the base path and provider ID for request-independent profile search', () => {
+    (service as any).url = '/ombi/api/v2/Requests/';
+    service.searchManagedMovie(550, true, 0);
+    expect(mockHttp.post).toHaveBeenCalledWith('/ombi/api/v2/ProfileSearch/movie/550/true?qualityProfileId=0', undefined, expect.anything());
+    service.searchManagedTv(1396, 7, 1, 2);
+    expect(mockHttp.post).toHaveBeenCalledWith('/ombi/api/v2/ProfileSearch/tv/1396?qualityProfileId=7&seasonNumber=1&episodeNumber=2', undefined, expect.anything());
+    service.getTvProfileSearchScope(1396);
+    expect(mockHttp.get).toHaveBeenCalledWith('/ombi/api/v2/ProfileSearch/tv/1396/scope', expect.anything());
+  });
+
   describe('Movie request endpoints', () => {
     it('should call correct URL for getMovieRequests', () => {
       service.getMovieRequests(10, 0, 'requestedDate', 'desc');

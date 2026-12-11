@@ -12,7 +12,7 @@ export class JobService extends ServiceHelpers {
         super(http, "/api/v1/Job/", href);
     }
     public forceUpdate(): Observable<boolean> {
-        return this.http.post<boolean>(`${this.url}update/`, {headers: this.headers});
+        return this.http.post<boolean>(`${this.url}update/`, {}, {headers: this.headers});
     }
 
     public checkForNewUpdate(): Observable<boolean> {
