@@ -1,3 +1,12 @@
+## [4.75.5](https://github.com/ExtremeFiretop/Reqestra/compare/v4.75.4...v4.75.5) (2026-12-11)
+
+
+### Reverts
+
+* Revert "ci: trace vulnerable Microsoft.Bcl.Cryptography dependency (#112)" ([6356020](https://github.com/ExtremeFiretop/Reqestra/commit/63560206958ac50c4363c7990a8da2314119b34b)), closes [#112](https://github.com/ExtremeFiretop/Reqestra/issues/112)
+
+
+
 ## [4.75.4](https://github.com/ExtremeFiretop/Reqestra/compare/v4.75.3...v4.75.4) (2026-12-11)
 
 
@@ -292,15 +301,6 @@
 
 
 ## [4.69.3](https://github.com/ExtremeFiretop/Reqestra/compare/v4.69.2...v4.69.3) (2026-10-19)
-
-
-
-## [4.69.2](https://github.com/ExtremeFiretop/Reqestra/compare/v4.69.1...v4.69.2) (2026-10-19)
-
-
-### Bug Fixes
-
-* **cleanup:** only expand truncated descriptions ([a547541](https://github.com/ExtremeFiretop/Reqestra/commit/a547541184be79d90addbe3047e29b4310e7153e))
 
 
 
