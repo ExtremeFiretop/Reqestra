@@ -39,6 +39,11 @@ jobs:
       - name: Restore application for NuGet vulnerability analysis
         run: dotnet restore src/Ombi/Ombi.csproj
 
+      - name: Trace Microsoft.Bcl.Cryptography dependency
+        # Diagnostic only: do not suppress the remaining vulnerability audits.
+        continue-on-error: true
+        run: dotnet nuget why src/Ombi/Ombi.csproj Microsoft.Bcl.Cryptography
+
       - name: Report transitive package vulnerabilities (advisory)
         # Nonblocking during the known EF Core 8/Pomelo transition. A human
         # must review results; this workflow cannot certify package safety.
