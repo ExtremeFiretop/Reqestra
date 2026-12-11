@@ -1,3 +1,12 @@
+## [4.75.4](https://github.com/ExtremeFiretop/Reqestra/compare/v4.75.3...v4.75.4) (2026-12-11)
+
+
+### Bug Fixes
+
+* **security:** remediate vulnerable Microsoft.Bcl.Cryptography dependency ([#112](https://github.com/ExtremeFiretop/Reqestra/issues/112)) ([bcc0ee8](https://github.com/ExtremeFiretop/Reqestra/commit/bcc0ee870e5c9d644b793367666765d4062cbd7e))
+
+
+
 ## [4.75.3](https://github.com/ExtremeFiretop/Reqestra/compare/v4.75.2...v4.75.3) (2026-12-10)
 
 
@@ -292,10 +301,6 @@
 ### Bug Fixes
 
 * **cleanup:** only expand truncated descriptions ([a547541](https://github.com/ExtremeFiretop/Reqestra/commit/a547541184be79d90addbe3047e29b4310e7153e))
-
-
-
-## [4.69.1](https://github.com/ExtremeFiretop/Reqestra/compare/v4.69.0...v4.69.1) (2026-10-19)
 
 
 
