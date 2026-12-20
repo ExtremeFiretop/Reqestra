@@ -24,7 +24,8 @@ import { NgxsReduxDevtoolsPluginModule } from '@ngxs/devtools-plugin';
 import { MatPaginatorIntl } from "@angular/material/paginator";
 import { MatPaginatorI18n } from "./app/localization/MatPaginatorI18n";
 import { TranslateService } from "@ngx-translate/core";
-import { APP_BASE_HREF, PlatformLocation } from "@angular/common";
+import { APP_BASE_HREF } from "@angular/common";
+import { readAppBase } from "./app-base";
 import { HTTP_INTERCEPTORS, HttpClient, provideHttpClient, withFetch } from "@angular/common/http";
 import { UnauthorizedInterceptor } from "./app/auth/unauthorized.interceptor";
 
@@ -99,13 +100,9 @@ import { RADARR_INITIALIZER } from "./app/state/radarr/radarr-initializer";
 import { routes } from "./app/app.routes";
 
 // Factory functions
-export function HttpLoaderFactory(http: HttpClient, platformLocation: PlatformLocation) {
-    const base = window["baseHref"];
+export function HttpLoaderFactory(http: HttpClient, base: string) {
     const version = Math.floor(Math.random() * 999999999);
-    if (base !== null && base.length > 1) {
-        return new TranslateHttpLoader(http, `${base}/translations/`, `.json?v=${version}`);
-    }
-    return new TranslateHttpLoader(http, "/translations/", `.json?v=${version}`);
+    return new TranslateHttpLoader(http, `${base}/translations/`, `.json?v=${version}`);
 }
 
 export function JwtTokenGetter() {
@@ -133,7 +130,7 @@ bootstrapApplication(AppComponent, {
                 loader: {
                     provide: TranslateLoader,
                     useFactory: HttpLoaderFactory,
-                    deps: [HttpClient, PlatformLocation],
+                    deps: [HttpClient, APP_BASE_HREF],
                 },
             }),
             JwtModule.forRoot({
@@ -143,6 +140,8 @@ bootstrapApplication(AppComponent, {
             }),
             NgxsModule.forRoot([CustomizationState, FeatureState, SonarrSettingsState, RadarrSettingsState], {
                 developmentMode: !environment.production,
+                // Use property traversal instead of compiling getters with new Function.
+                compatibility: { strictContentSecurityPolicy: true },
             }),
             ...environment.production ? [] : [NgxsReduxDevtoolsPluginModule.forRoot()],
             // Angular Material modules
@@ -218,7 +217,7 @@ bootstrapApplication(AppComponent, {
         // Configuration providers
         {
             provide: APP_BASE_HREF,
-            useValue: window["baseHref"]
+            useValue: readAppBase(document)
         },
         {
             provide: HTTP_INTERCEPTORS,

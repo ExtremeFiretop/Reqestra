@@ -193,6 +193,11 @@ namespace Ombi
 
         private static async Task SortOutBaseUrl(string baseUrl, SettingsContext settingsDb, GlobalSettings ombiSettingsContent)
         {
+            // Reject invalid command-line overrides before saving them to settings.
+            if (baseUrl.HasValue())
+            {
+                ValidateSpaPath(baseUrl);
+            }
             var setBaseUrl = false;
             if (ombiSettingsContent == null)
             {
@@ -262,7 +267,6 @@ namespace Ombi
 
             if (setBaseUrl)
             {
-                var trimmedBaseUrl = baseUrl.EndsWith('/') ? baseUrl.TrimEnd('/') : baseUrl;
                 var process = AppContext.BaseDirectory;
                 var ombiInstalledDir = Path.GetDirectoryName(process);
                 var indexPath = Path.Combine(ombiInstalledDir, "ClientApp", "dist", "browser", "index.html");
@@ -273,14 +277,7 @@ namespace Ombi
                     return;
                 }
                 var indexHtml = await File.ReadAllTextAsync(indexPath);
-                var sb = new StringBuilder(indexHtml);
-
-                const string scriptRegex = "<script.type=.+>window.+=.+;<.script>";
-                const string baseUrlRegex = "<base.href=\".+\">";
-
-                indexHtml = Regex.Replace(indexHtml, scriptRegex, $"<script type='text/javascript'>window[\"baseHref\"] = '{trimmedBaseUrl}';</script>");
-
-                indexHtml = Regex.Replace(indexHtml, baseUrlRegex, $"<base href=\"{trimmedBaseUrl}/\">");
+                indexHtml = ApplySpaBaseUrl(indexHtml, baseUrl);
 
                 try
                 {
@@ -293,6 +290,31 @@ namespace Ombi
 
                 Console.WriteLine($"Wrote new baseurl at {indexPath}");
             }
+        }
+
+        private static void ValidateSpaPath(string path)
+        {
+            if ((path.Length > 0 && !path.StartsWith('/')) ||
+                path.StartsWith("//", StringComparison.Ordinal) ||
+                path.Any(char.IsControl) || path.IndexOfAny(new[] { '\\', '?', '#' }) >= 0)
+            {
+                throw new ArgumentException("Expected a local application path.", nameof(path));
+            }
+        }
+
+        // Only rewrite the Angular base element, even when the entire head is minified.
+        public static string ApplySpaBaseUrl(string html, string baseUrl)
+        {
+            var path = (baseUrl ?? string.Empty).TrimEnd('/');
+            ValidateSpaPath(path);
+            var tag = new Regex(@"<base\s+href\s*=\s*""[^""]*""\s*/?>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+            if (tag.Matches(html).Count != 1)
+            {
+                throw new InvalidDataException("Expected one Angular base element in index.html.");
+            }
+
+            var href = System.Net.WebUtility.HtmlEncode(path + "/");
+            return tag.Replace(html, _ => $"<base href=\"{href}\">", 1);
         }
 
         private static async Task MigrateOldTvDbIds(OmbiContext ctx, GlobalSettings ombiSettingsContent, SettingsContext settingsContext, Ombi.Api.External.ExternalApis.TheMovieDb.TheMovieDbApi api)
