@@ -1,3 +1,12 @@
+## [4.75.6](https://github.com/ExtremeFiretop/Reqestra/compare/v4.75.5...v4.75.6) (2026-12-20)
+
+
+### Bug Fixes
+
+* **security:** modernize CSP compatibility ([d9b5502](https://github.com/ExtremeFiretop/Reqestra/commit/d9b5502954a531353cd36bb95c7ea7b5d5a3bbc6))
+
+
+
 ## [4.75.5](https://github.com/ExtremeFiretop/Reqestra/compare/v4.75.4...v4.75.5) (2026-12-11)
 
 
@@ -297,10 +306,6 @@
 
 
 ## [4.69.4](https://github.com/ExtremeFiretop/Reqestra/compare/v4.69.3...v4.69.4) (2026-10-19)
-
-
-
-## [4.69.3](https://github.com/ExtremeFiretop/Reqestra/compare/v4.69.2...v4.69.3) (2026-10-19)
 
 
 
