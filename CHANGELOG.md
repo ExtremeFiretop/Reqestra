@@ -1,3 +1,12 @@
+# [4.76.0](https://github.com/ExtremeFiretop/Reqestra/compare/v4.75.6...v4.76.0) (2026-12-22)
+
+
+### Features
+
+* support isolated Windows service updates ([917486a](https://github.com/ExtremeFiretop/Reqestra/commit/917486a0426c7374a099d5e53b5868645fed1f99))
+
+
+
 ## [4.75.6](https://github.com/ExtremeFiretop/Reqestra/compare/v4.75.5...v4.75.6) (2026-12-20)
 
 
@@ -302,10 +311,6 @@
 
 
 ## [4.69.5](https://github.com/ExtremeFiretop/Reqestra/compare/v4.69.4...v4.69.5) (2026-10-19)
-
-
-
-## [4.69.4](https://github.com/ExtremeFiretop/Reqestra/compare/v4.69.3...v4.69.4) (2026-10-19)
 
 
 
