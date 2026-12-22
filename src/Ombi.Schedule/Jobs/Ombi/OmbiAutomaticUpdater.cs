@@ -239,6 +239,20 @@ namespace Ombi.Schedule.Jobs.Ombi
                         return;
                     }
 
+                    if (OperatingSystem.IsWindows() &&
+                        Environment.GetEnvironmentVariable("REQESTRA_ISOLATED_SERVICE") == "1")
+                    {
+                        if (!settings.WindowsService || settings.TestMode ||
+                            !string.Equals(settings.WindowsServiceName, "Reqestra", StringComparison.OrdinalIgnoreCase) ||
+                            expectedAssetName != "win-x64.zip")
+                            throw new InvalidOperationException("Isolated updates require the Reqestra win-x64 service and normal update mode.");
+
+                        // Never pass a URL, command, service name, version or path across this boundary.
+                        WindowsServiceUpdaterLauncher.RequestIsolatedUpdate();
+                        Logger.LogInformation(LoggingEvents.Updater, "Requested independent Reqestra release verification.");
+                        return;
+                    }
+
                     Logger.LogDebug(LoggingEvents.Updater, "Found the download! {0}", download.Name);
                     Logger.LogDebug(LoggingEvents.Updater, "URL {0}", download.Url);
 

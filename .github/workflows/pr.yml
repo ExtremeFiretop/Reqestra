@@ -53,6 +53,10 @@ jobs:
       - name: Check .NET 10 release baseline
         run: python3 scripts/verify-dotnet10-baseline.py
 
+      - name: Test isolated Windows release policy
+        shell: pwsh
+        run: ./scripts/tests/Test-IsolatedRelease.ps1
+
       - name: Test .NET 10 release baseline guard
         run: python3 -m unittest discover -s scripts/tests -p "test_*.py"
 

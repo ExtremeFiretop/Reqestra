@@ -26,6 +26,9 @@ namespace Ombi
 {
     public static class Program
     {
+        internal static bool IsolatedService => OperatingSystem.IsWindows() &&
+            Environment.GetEnvironmentVariable("REQESTRA_ISOLATED_SERVICE") == "1";
+
         private static string UrlArgs { get; set; }
 
         public static async Task Main(string[] args)
@@ -57,6 +60,18 @@ namespace Ombi
             if (baseUrl.HasValue())
             {
                 Console.WriteLine($"Base Url: {baseUrl}");
+            }
+            if (OperatingSystem.IsWindows() && IsolatedService)
+            {
+                using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+                if (!string.Equals(identity.Name, Environment.MachineName + @"\reqestra_svc",
+                        StringComparison.OrdinalIgnoreCase) ||
+                    new System.Security.Principal.WindowsPrincipal(identity)
+                        .IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator))
+                    throw new InvalidOperationException("Isolated mode requires the non-admin local reqestra_svc account.");
+                if (!string.Equals(storagePath, @"C:\ReqestraData", StringComparison.OrdinalIgnoreCase) ||
+                    !File.Exists(Path.Combine(storagePath, "database.json")))
+                    throw new InvalidOperationException("Isolated mode requires the separate configured ReqestraData directory.");
             }
             UrlArgs = host;
 
@@ -265,7 +280,7 @@ namespace Ombi
             }
 
 
-            if (setBaseUrl)
+            if (setBaseUrl && !IsolatedService)
             {
                 var process = AppContext.BaseDirectory;
                 var ombiInstalledDir = Path.GetDirectoryName(process);

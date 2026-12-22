@@ -249,6 +249,16 @@ namespace Ombi
             services.AddSpaStaticFiles(configuration => configuration.RootPath = "ClientApp/dist/browser");
         }
 
+        private static System.Threading.Tasks.Task ServeIndex(HttpContext context, byte[] page)
+        {
+            context.Response.ContentType = "text/html; charset=utf-8";
+            context.Response.Headers.CacheControl = "no-store";
+            context.Response.ContentLength = page.Length;
+            return HttpMethods.IsHead(context.Request.Method)
+                ? System.Threading.Tasks.Task.CompletedTask
+                : context.Response.Body.WriteAsync(page, 0, page.Length, context.RequestAborted);
+        }
+
         // This method gets called by the runtime. Use this method to configure the HTTP request pipeline.
         public void Configure(IApplicationBuilder app, ILoggerFactory loggerFactory, IServiceProvider serviceProvider)
         {
@@ -276,6 +286,25 @@ namespace Ombi
                 sharedOptions.RequestPath = settings.BaseUrl;
             }
 
+            // In isolated mode the entire installation, including index.html, is read-only.
+            // Cover direct static requests and the SPA fallback without changing API routing.
+            byte[] isolatedIndex = null;
+            if (Program.IsolatedService)
+            {
+                var path = Path.Combine(AppContext.BaseDirectory, "ClientApp", "dist", "browser", "index.html");
+                isolatedIndex = System.Text.Encoding.UTF8.GetBytes(
+                    Program.ApplySpaBaseUrl(File.ReadAllText(path), settings.BaseUrl));
+                app.Use(async (context, next) =>
+                {
+                    if ((HttpMethods.IsGet(context.Request.Method) || HttpMethods.IsHead(context.Request.Method)) &&
+                        context.Request.Path.Equals(sharedOptions.RequestPath.Add("/index.html")))
+                    {
+                        await ServeIndex(context, isolatedIndex);
+                        return;
+                    }
+                    await next();
+                });
+            }
             app.UseSpaStaticFiles(new StaticFileOptions(sharedOptions));
 
 
@@ -370,6 +399,12 @@ namespace Ombi
 
                 await next();
             });
+
+            if (isolatedIndex != null)
+            {
+                app.Run(context => ServeIndex(context, isolatedIndex));
+                return;
+            }
 
             app.UseSpa(spa =>
             {

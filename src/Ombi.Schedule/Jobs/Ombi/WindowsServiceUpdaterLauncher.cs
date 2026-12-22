@@ -15,6 +15,25 @@ namespace Ombi.Schedule.Jobs.Ombi
     {
         internal const string TaskPrefix = "ReqestraUpdater-";
 
+        internal static void RequestIsolatedUpdate()
+        {
+            if (!OperatingSystem.IsWindows())
+                throw new PlatformNotSupportedException();
+
+            using var identity = WindowsIdentity.GetCurrent();
+            if (identity.IsSystem || !string.Equals(identity.Name, Environment.MachineName + @"\reqestra_svc",
+                    StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Unexpected isolated service identity.");
+
+            var type = Type.GetTypeFromProgID("Schedule.Service")
+                ?? throw new InvalidOperationException("Windows Task Scheduler is unavailable.");
+            dynamic scheduler = Activator.CreateInstance(type);
+            scheduler.Connect();
+            // Admin-provisioned task with a fixed action. No task registration or fallback here.
+            dynamic task = scheduler.GetFolder(@"\").GetTask("ReqestraIsolatedUpdate");
+            task.Run(null);
+        }
+
         internal static void Launch(ProcessStartInfo start)
         {
             if (!OperatingSystem.IsWindows())

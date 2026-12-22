@@ -13,6 +13,11 @@ namespace Ombi.Updater
     {
         static int Main(string[] args)
         {
+            if (args.Length == 1 && args[0] == "--isolatedCheck")
+                return IsolatedBroker.CheckLayout();
+            if (args.Length > 0 && args[0] == "--isolatedBroker")
+                return IsolatedBroker.Run(args);
+
             var options = CheckArgs(args);
             if (options == null || string.IsNullOrWhiteSpace(options.ApplicationPath) ||
                 !Path.IsPathFullyQualified(options.ApplicationPath))
