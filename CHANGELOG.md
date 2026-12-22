@@ -1,3 +1,12 @@
+## [4.76.1](https://github.com/ExtremeFiretop/Reqestra/compare/v4.76.0...v4.76.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* reconcile Sonarr series creation and wait for metadata ([30cb62c](https://github.com/ExtremeFiretop/Reqestra/commit/30cb62cfba171b31abd5fff7938b12401190bc3a))
+
+
+
 # [4.76.0](https://github.com/ExtremeFiretop/Reqestra/compare/v4.75.6...v4.76.0) (2026-12-22)
 
 
@@ -307,10 +316,6 @@
 ### Features
 
 * **discover:** add personalized recommendations ([aeafbe5](https://github.com/ExtremeFiretop/Reqestra/commit/aeafbe5d7343af7611371e362f666e57d994cc57))
-
-
-
-## [4.69.5](https://github.com/ExtremeFiretop/Reqestra/compare/v4.69.4...v4.69.5) (2026-10-19)
 
 
 
