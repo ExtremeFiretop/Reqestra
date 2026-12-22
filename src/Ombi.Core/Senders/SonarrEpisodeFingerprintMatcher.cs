@@ -304,6 +304,15 @@ namespace Ombi.Core.Senders
             return true;
         }
 
+        internal static bool HasRequestedEpisodes(SeasonRequests request, int targetSeason, List<Episode> episodes)
+        {
+            var available = episodes.Where(e => e.seasonNumber == targetSeason)
+                .GroupBy(e => e.episodeNumber).ToDictionary(g => g.Key, g => g.First().title);
+            return request.Episodes.All(e => available.ContainsKey(e.EpisodeNumber)) ||
+                (targetSeason == request.SeasonNumber &&
+                    HasSafeTrailingProviderEpisodeGap(request, GetFingerprint(request), available));
+        }
+
         private static bool HasSafeTrailingProviderEpisodeGap(
             SeasonRequests sourceSeason,
             IReadOnlyCollection<EpisodeFingerprint> fingerprint,

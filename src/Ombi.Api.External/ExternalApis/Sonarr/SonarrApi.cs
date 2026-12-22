@@ -41,18 +41,12 @@ namespace Ombi.Api.External.ExternalApis.Sonarr
         /// <returns></returns>
         public async Task<IEnumerable<SonarrSeries>> GetSeries(string apiKey, string baseUrl)
         {
-            var request = new Request($"{ApiBaseUrl}series", baseUrl, HttpMethod.Get);
-            request.AddHeader("X-Api-Key", apiKey);
-            var results = await Api.Request<List<SonarrSeries>>(request);
-
-            foreach (var s in results)
+            var request = new Request($"{ApiBaseUrl}series", baseUrl, HttpMethod.Get)
             {
-                if (s.seasons.Length > 0)
-                {
-                    s.seasons.ToList().RemoveAt(0);
-                }
-            }
-            return results;
+                ThrowOnErrorStatus = true
+            };
+            request.AddHeader("X-Api-Key", apiKey);
+            return await Api.Request<List<SonarrSeries>>(request);
         }
 
         /// <summary>
@@ -84,7 +78,7 @@ namespace Ombi.Api.External.ExternalApis.Sonarr
 
         public async Task<SonarrSeries> GetSeriesById(int id, string apiKey, string baseUrl)
         {
-            var request = new Request($"{ApiBaseUrl}series/{id}", baseUrl, HttpMethod.Get);
+            var request = new Request($"{ApiBaseUrl}series/{id}", baseUrl, HttpMethod.Get) { ThrowOnErrorStatus = true };
             request.AddHeader("X-Api-Key", apiKey);
             var result = await Api.Request<SonarrSeries>(request);
             if (result?.seasons?.Length > 0)
@@ -103,7 +97,7 @@ namespace Ombi.Api.External.ExternalApis.Sonarr
         /// <returns></returns>
         public async Task<SonarrSeries> UpdateSeries(SonarrSeries updated, string apiKey, string baseUrl)
         {
-            var request = new Request($"{ApiBaseUrl}series/", baseUrl, HttpMethod.Put);
+            var request = new Request($"{ApiBaseUrl}series/", baseUrl, HttpMethod.Put) { ThrowOnErrorStatus = true };
             request.AddHeader("X-Api-Key", apiKey);
             request.AddJsonBody(updated);
             return await Api.Request<SonarrSeries>(request);
@@ -134,20 +128,21 @@ namespace Ombi.Api.External.ExternalApis.Sonarr
             {
                 return new NewSeries { ErrorMessages = new List<string> { seriesToAdd.Validate() } };
             }
-            var request = new Request($"{ApiBaseUrl}series/", baseUrl, HttpMethod.Post);
-
+            var request = new Request($"{ApiBaseUrl}series/", baseUrl, HttpMethod.Post)
+            {
+                ThrowOnErrorStatus = true
+            };
             request.AddHeader("X-Api-Key", apiKey);
             request.AddJsonBody(seriesToAdd);
+            // Re-reading a validation error via Api.Request would POST the series again.
+            // Preserve the HTTP status. A malformed success body needs read-back too.
             try
             {
-
                 return await Api.Request<NewSeries>(request);
             }
-            catch (JsonSerializationException)
+            catch (JsonException)
             {
-                var error = await Api.Request<List<SonarrError>>(request);
-                var messages = error?.Select(x => x.errorMessage).ToList();
-                return new NewSeries { ErrorMessages = messages };
+                return null;
             }
         }
 
@@ -160,7 +155,7 @@ namespace Ombi.Api.External.ExternalApis.Sonarr
         /// <returns></returns>
         public async Task<IEnumerable<Episode>> GetEpisodes(int seriesId, string apiKey, string baseUrl)
         {
-            var request = new Request($"{ApiBaseUrl}Episode?seriesId={seriesId}", baseUrl, HttpMethod.Get);
+            var request = new Request($"{ApiBaseUrl}Episode?seriesId={seriesId}", baseUrl, HttpMethod.Get) { ThrowOnErrorStatus = true };
             request.AddHeader("X-Api-Key", apiKey);
             return await Api.Request<List<Episode>>(request);
         }

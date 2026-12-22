@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
+using System.Net.Http;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -276,9 +278,9 @@ namespace Ombi.Core.Senders
                     }
                 }
 
-                // Does the series actually exist?
-                var allSeries = await SonarrApi.GetSeries(s.ApiKey, s.FullUri);
-                var existingSeries = allSeries.FirstOrDefault(x => x.tvdbId == model.ParentRequest.TvDbId);
+                var tvdbId = model.ParentRequest.TvDbId;
+                var existingSeries = await FindSonarrSeries(tvdbId, s);
+                var seriesId = existingSeries?.id ?? 0;
 
                 if (existingSeries == null)
                 {
@@ -310,40 +312,25 @@ namespace Ombi.Core.Senders
                     // If we have that season in the model then it's monitored!
                     var seasonsToAdd = GetSeasonsToCreate(model);
                     newSeries.seasons = seasonsToAdd;
-                    var result = await SonarrApi.AddSeries(newSeries, s.ApiKey, s.FullUri);
-                    if (result?.ErrorMessages?.Any() ?? false)
-                    {
-                        throw new Exception(string.Join(',', result.ErrorMessages));
-                    }
-                    if (result == null || result.id <= 0)
-                    {
-                        throw new InvalidOperationException(
-                            $"Sonarr did not return a valid series identifier after adding '{model.ParentRequest.Title}'.");
-                    }
-
-                    // Sonarr creates a new series before Ombi can validate/apply its final episode
-                    // monitoring state. If any post-add configuration step fails, remove only the
-                    // series record created by this operation. Never delete files or add an import
-                    // exclusion during this compensating rollback.
-                    try
-                    {
-                        existingSeries = await SonarrApi.GetSeriesById(result.id, s.ApiKey, s.FullUri);
-                        if (existingSeries == null)
-                        {
-                            throw new InvalidOperationException(
-                                $"Sonarr returned no series metadata after adding '{model.ParentRequest.Title}' (series id {result.id}).");
-                        }
-
-                        options.NewlyAddedSeries = true;
-                        await SendToSonarr(model, existingSeries, s, options);
-                    }
-                    catch (Exception configurationException)
-                    {
-                        await TryRollbackNewSonarrSeries(result.id, model.ParentRequest.Title, s, configurationException);
-                        throw;
-                    }
+                    (seriesId, options.NewlyAddedSeries) = await CreateOrReconcile(newSeries, s);
                 }
-                else
+
+                List<Episode> episodes;
+                Dictionary<int, int> mapping;
+                try
+                {
+                    (existingSeries, episodes, mapping) = await WaitForMetadata(
+                        model, s, options, seriesId, existingSeries);
+                }
+                catch (UnsafeSeasonMappingException ex) when (options.NewlyAddedSeries)
+                {
+                    // Only a confirmed create and a definitive unsafe mapping justify removal.
+                    // An incomplete read or a record found by reconciliation is never ours to delete.
+                    await TryRollbackNewSonarrSeries(seriesId, model.ParentRequest.Title, s, ex);
+                    throw;
+                }
+
+                if (!options.NewlyAddedSeries)
                 {
                     var seriesNeedsUpdate = false;
                     if (profileChangeRequested && existingSeries.qualityProfileId != qualityToUse)
@@ -365,14 +352,9 @@ namespace Ombi.Core.Senders
                     {
                         existingSeries = await SonarrApi.UpdateSeries(existingSeries, s.ApiKey, s.FullUri);
                     }
-
-                    // SendToSonarr performs the request-scoped season/episode search after
-                    // applying any series-wide profile update. Do not follow it with SeriesSearch:
-                    // choosing a profile for one request must not implicitly search every monitored
-                    // season in an existing Sonarr series.
-                    await SendToSonarr(model, existingSeries, s, options);
                 }
 
+                await SendToSonarr(model, existingSeries, s, options, episodes, mapping);
                 return new NewSeries
                 {
                     id = existingSeries.id,
@@ -681,47 +663,102 @@ namespace Ombi.Core.Senders
             return tag;
         }
 
-        private async Task SendToSonarr(ChildRequests model, SonarrSeries result, SonarrSettings s, SonarrSendOptions options)
+        private async Task<SonarrSeries> FindSonarrSeries(int tvdbId, SonarrSettings settings)
         {
-            // Does the show have the correct tags we are expecting
-            if (options.Tags.Any())
-            {
-                result.tags ??= options.Tags;
-                var tagsToAdd = options.Tags.Except(result.tags);
+            var series = await SonarrApi.GetSeries(settings.ApiKey, settings.FullUri)
+                ?? throw new InvalidOperationException("Sonarr returned no series inventory.");
+            var matches = series.Where(x => x.tvdbId == tvdbId).Take(2).ToList();
+            if (matches.Count > 1 || (matches.Count == 1 && matches[0].id <= 0))
+                throw new InvalidOperationException($"Sonarr returned ambiguous or invalid records for TVDB {tvdbId}.");
+            return matches.SingleOrDefault();
+        }
 
-                if (tagsToAdd.Any())
+        private static bool Transient(HttpRequestException ex) =>
+            !ex.StatusCode.HasValue || ex.StatusCode == HttpStatusCode.RequestTimeout || (int)ex.StatusCode >= 500;
+
+        private async Task<(int Id, bool Created)> CreateOrReconcile(NewSeries payload, SonarrSettings settings)
+        {
+            string reason = "missing or invalid create response";
+            try
+            {
+                var added = await SonarrApi.AddSeries(payload, settings.ApiKey, settings.FullUri);
+                if (added?.ErrorMessages?.Any() == true)
+                    throw new InvalidOperationException(string.Join(", ", added.ErrorMessages));
+                if (added?.id > 0 && (added.tvdbId == 0 || added.tvdbId == payload.tvdbId))
+                    return (added.id, true);
+            }
+            catch (HttpRequestException ex) when (Transient(ex) || ex.StatusCode == HttpStatusCode.Conflict)
+            {
+                reason = ex.StatusCode.HasValue ? $"HTTP {(int)ex.StatusCode}" : "connection failure";
+            }
+            catch (TaskCanceledException)
+            {
+                reason = "request timed out";
+            }
+
+            // POST may have committed before the error. Never repeat it within this send.
+            Logger.LogWarning("Sonarr create for TVDB {TvdbId} returned {Reason}. Checking for a matching series.",
+                payload.tvdbId, reason);
+            for (var attempt = 0; attempt < 3; attempt++)
+            {
+                if (attempt > 0) await Task.Delay(500 * attempt);
+                try
                 {
-                    result.tags.AddRange(tagsToAdd);
+                    var match = await FindSonarrSeries(payload.tvdbId, settings);
+                    if (match != null) return (match.id, false);
                 }
-                result = await SonarrApi.UpdateSeries(result, s.ApiKey, s.FullUri);
+                catch (HttpRequestException ex) when (Transient(ex)) { }
+                catch (TaskCanceledException) { }
             }
+            throw new InvalidOperationException(
+                $"Sonarr create for TVDB {payload.tvdbId} failed ({reason}). No confirmed series after 3 checks. Check Sonarr before retrying.");
+        }
 
-            if (model.SeriesType == SeriesType.Anime)
+        private async Task<(SonarrSeries, List<Episode>, Dictionary<int, int>)> WaitForMetadata(
+            ChildRequests model, SonarrSettings settings, SonarrSendOptions options, int id, SonarrSeries initial)
+        {
+            // One shared budget across series, seasons and episodes. Retry reads only.
+            const int attempts = 6;
+            var reason = "incomplete metadata";
+            for (var attempt = 0; attempt < attempts; attempt++)
             {
-                result.seriesType = "anime";
-                result = await SonarrApi.UpdateSeries(result, s.ApiKey, s.FullUri);
-            }
+                if (attempt > 0) await Task.Delay(500 << (attempt - 1));
+                try
+                {
+                    var series = (attempt == 0 ? initial : null)
+                        ?? await SonarrApi.GetSeriesById(id, settings.ApiKey, settings.FullUri);
+                    reason = "missing series or season metadata";
+                    if (series == null || series.id == 0 || series.tvdbId == 0) continue;
+                    if (series.id != id || series.tvdbId != model.ParentRequest.TvDbId)
+                        throw new InvalidOperationException($"Sonarr returned a different series for ID {id}. Refusing to modify it.");
+                    if (series.seasons == null || !series.seasons.Any()) continue;
 
-            // Sonarr can briefly return a series before its episode metadata is ready. Bound the
-            // wait so a bad Sonarr response cannot pin a request worker forever.
-            const int maxEpisodeMetadataAttempts = 20;
-            var episodeMetadataAttempt = 0;
-            var sonarrEpList = (await SonarrApi.GetEpisodes(result.id, s.ApiKey, s.FullUri))?.ToList()
-                ?? new List<Episode>();
-            while (!sonarrEpList.Any() && episodeMetadataAttempt < maxEpisodeMetadataAttempts)
-            {
-                episodeMetadataAttempt++;
-                await Task.Delay(500);
-                sonarrEpList = (await SonarrApi.GetEpisodes(result.id, s.ApiKey, s.FullUri))?.ToList()
-                    ?? new List<Episode>();
-            }
+                    var episodes = (await SonarrApi.GetEpisodes(id, settings.ApiKey, settings.FullUri))?.ToList();
+                    reason = "missing requested episodes or seasons";
+                    if (episodes == null || episodes.Count == 0 || episodes.Any(e => e == null || e.id <= 0 || e.seriesId != id))
+                        continue;
 
-            if (!sonarrEpList.Any())
-            {
-                throw new InvalidOperationException(
-                    $"Sonarr returned no episode metadata for '{model.ParentRequest.Title}' after {maxEpisodeMetadataAttempts} retries.");
+                    var map = MapSeasons(model, options, episodes);
+                    if (map != null && model.SeasonRequests.All(request =>
+                        series.seasons.Any(season => season.seasonNumber == map[request.SeasonNumber]) &&
+                        SonarrEpisodeFingerprintMatcher.HasRequestedEpisodes(request, map[request.SeasonNumber], episodes)))
+                        return (series, episodes, map);
+                }
+                catch (HttpRequestException ex) when (Transient(ex) || ex.StatusCode == HttpStatusCode.NotFound)
+                {
+                    reason = ex.StatusCode.HasValue ? $"HTTP {(int)ex.StatusCode}" : "connection failure";
+                }
+                catch (TaskCanceledException)
+                {
+                    reason = "request timed out";
+                }
             }
+            throw new InvalidOperationException(
+                $"Sonarr metadata unavailable for series {id} after {attempts} checks ({reason}). Series retained for retry.");
+        }
 
+        private Dictionary<int, int> MapSeasons(ChildRequests model, SonarrSendOptions options, List<Episode> sonarrEpList)
+        {
             // Provider splits can expose an anthology season as a standalone TMDB show. Resolve
             // the requested season to Sonarr by conservative episode title/number fingerprints,
             // with strong episode-structure/air-date evidence as a secondary signal when providers
@@ -757,6 +794,9 @@ namespace Ombi.Core.Senders
 
                 if (SonarrEpisodeFingerprintMatcher.HasConflictingExactSeason(season, sonarrEpList))
                 {
+                    // A partially populated season can look like a structural conflict.
+                    if (!SonarrEpisodeFingerprintMatcher.HasRequestedEpisodes(season, season.SeasonNumber, sonarrEpList))
+                        return null;
                     throw new UnsafeSeasonMappingException(
                         $"Unable to safely map requested season {season.SeasonNumber} for '{model.ParentRequest.Title}' to the existing Sonarr series. " +
                         "The same season number exists in Sonarr but its episode metadata does not match safely, and no unique episode fingerprint match was found.");
@@ -765,31 +805,29 @@ namespace Ombi.Core.Senders
                 seasonNumberMap[season.SeasonNumber] = season.SeasonNumber;
             }
 
-            // Ensure every mapped season exists. This is mainly needed just after adding a new
-            // series, where the series record may appear before Sonarr finishes creating seasons.
-            Season existingSeason = null;
-            foreach (var season in model.SeasonRequests)
-            {
-                var targetSeasonNumber = seasonNumberMap[season.SeasonNumber];
-                var attempt = 0;
-                existingSeason = result.seasons?.FirstOrDefault(x => x.seasonNumber == targetSeasonNumber);
-                while (existingSeason == null && attempt < 5)
-                {
-                    attempt++;
-                    Logger.LogInformation(
-                        "There was no Sonarr season {SonarrSeason} for requested season {SourceSeason} in title {Title}. Will try again as the metadata may not be ready",
-                        targetSeasonNumber, season.SeasonNumber, model.ParentRequest.Title);
-                    result = await SonarrApi.GetSeriesById(result.id, s.ApiKey, s.FullUri);
-                    existingSeason = result.seasons?.FirstOrDefault(x => x.seasonNumber == targetSeasonNumber);
-                    await Task.Delay(500);
-                }
+            return seasonNumberMap;
+        }
 
-                if (existingSeason == null)
+        private async Task SendToSonarr(ChildRequests model, SonarrSeries result, SonarrSettings s, SonarrSendOptions options,
+            List<Episode> sonarrEpList, Dictionary<int, int> seasonNumberMap)
+        {
+            // Does the show have the correct tags we are expecting
+            if (options.Tags.Any())
+            {
+                result.tags ??= options.Tags;
+                var tagsToAdd = options.Tags.Except(result.tags);
+
+                if (tagsToAdd.Any())
                 {
-                    Logger.LogWarning(
-                        "Unable to locate Sonarr season {SonarrSeason} for requested season {SourceSeason} in title {Title} after {Attempts} attempts. Skipping monitoring updates for this season.",
-                        targetSeasonNumber, season.SeasonNumber, model.ParentRequest.Title, attempt);
+                    result.tags.AddRange(tagsToAdd);
                 }
+                result = await SonarrApi.UpdateSeries(result, s.ApiKey, s.FullUri);
+            }
+
+            if (model.SeriesType == SeriesType.Anime)
+            {
+                result.seriesType = "anime";
+                result = await SonarrApi.UpdateSeries(result, s.ApiKey, s.FullUri);
             }
 
             // A newly-added Sonarr series can come back with every season/episode monitored even
@@ -829,25 +867,19 @@ namespace Ombi.Core.Senders
             foreach (var season in model.SeasonRequests)
             {
                 var targetSeasonNumber = seasonNumberMap[season.SeasonNumber];
+                var existingSeason = result.seasons?.FirstOrDefault(x => x.seasonNumber == targetSeasonNumber)
+                    ?? throw new InvalidOperationException($"Sonarr season {targetSeasonNumber} disappeared during the update for series {result.id}.");
+                // Enabling an existing season resets monitoring below, including already monitored episodes.
+                var resetMonitoring = !existingSeason.monitored || options.NewlyAddedSeries;
                 foreach (var ep in season.Episodes)
                 {
                     var sonarrEp = sonarrEpList.FirstOrDefault(x =>
                         x.episodeNumber == ep.EpisodeNumber && x.seasonNumber == targetSeasonNumber);
-                    if (sonarrEp != null && (!sonarrEp.monitored || options.NewlyAddedSeries))
+                    if (sonarrEp != null && (!sonarrEp.monitored || resetMonitoring))
                     {
                         sonarrEp.monitored = true;
                         episodesToUpdate.Add(sonarrEp);
                     }
-                }
-
-                existingSeason = result.seasons?.FirstOrDefault(x => x.seasonNumber == targetSeasonNumber);
-
-                if (existingSeason == null)
-                {
-                    Logger.LogWarning(
-                        "Sonarr season {SonarrSeason} for requested season {SourceSeason} is still missing for title {Title}; skipping monitoring changes for this season.",
-                        targetSeasonNumber, season.SeasonNumber, model.ParentRequest.Title);
-                    continue;
                 }
 
                 // Make sure this season is set to monitored. Sonarr monitors every episode when a
@@ -1047,7 +1079,8 @@ namespace Ombi.Core.Senders
                 // Do a season search in both cases.
                 if (sonarrEpCount >= ourRequestCount)
                 {
-                    await SonarrApi.SeasonSearch(existingSeries.id, targetSeasonNumber, s.ApiKey, s.FullUri);
+                    if (!await SonarrApi.SeasonSearch(existingSeries.id, targetSeasonNumber, s.ApiKey, s.FullUri))
+                        throw new InvalidOperationException($"Sonarr did not confirm season search for series {existingSeries.id}, season {targetSeasonNumber}.");
                 }
                 else
                 {
@@ -1058,7 +1091,8 @@ namespace Ombi.Core.Senders
                         .ToArray();
                     if (requestedEpisodeIds.Any())
                     {
-                        await SonarrApi.EpisodeSearch(requestedEpisodeIds, s.ApiKey, s.FullUri);
+                        if (!await SonarrApi.EpisodeSearch(requestedEpisodeIds, s.ApiKey, s.FullUri))
+                            throw new InvalidOperationException($"Sonarr did not confirm episode search for series {existingSeries.id}.");
                     }
                 }
             }

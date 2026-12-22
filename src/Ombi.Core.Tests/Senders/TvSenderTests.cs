@@ -880,6 +880,141 @@ namespace Ombi.Core.Tests.Senders
             _mocker.GetMock<ITvRequestRepository>().Verify(x => x.Save(), Times.Never);
         }
 
+        private static Episode Pilot(int number = 1) => new Episode
+        {
+            id = 100 + number, seriesId = 42, seasonNumber = 1, episodeNumber = number,
+            title = number == 1 ? "Pilot" : "Second", monitored = true
+        };
+
+        private static System.Net.Http.HttpRequestException ServerError() =>
+            new System.Net.Http.HttpRequestException("untrusted response", null, System.Net.HttpStatusCode.InternalServerError);
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public async Task UncertainCreate_ReconcilesOneExactMatchWithoutNormalizingOrReposting(bool http500)
+        {
+            var s = CreateSettings();
+            var model = CreateSingleEpisodeRequest();
+            var series = CreateSeries(42, 123);
+            series.seasons[0].monitored = true;
+            SetupRootFolder(s);
+            _sonarr.SetupSequence(x => x.GetSeries(s.ApiKey, s.FullUri))
+                .ReturnsAsync(Enumerable.Empty<SonarrSeries>())
+                .ReturnsAsync(new[] { CreateSeries(41, 456) })
+                .ReturnsAsync(new[] { CreateSeries(41, 456), series });
+            var post = _sonarr.Setup(x => x.AddSeries(It.IsAny<NewSeries>(), s.ApiKey, s.FullUri));
+            if (http500) post.ThrowsAsync(ServerError());
+            else post.ReturnsAsync(new NewSeries());
+            _sonarr.Setup(x => x.GetSeriesById(42, s.ApiKey, s.FullUri)).ReturnsAsync(series);
+            _sonarr.Setup(x => x.GetEpisodes(42, s.ApiKey, s.FullUri)).ReturnsAsync(new[] { Pilot() });
+            _sonarr.Setup(x => x.SeasonSearch(42, 1, s.ApiKey, s.FullUri)).ReturnsAsync(true);
+
+            Assert.That((await _subject.SendToSonarr(model, s)).id, Is.EqualTo(42));
+            _sonarr.Verify(x => x.AddSeries(It.IsAny<NewSeries>(), s.ApiKey, s.FullUri), Times.Once);
+            _sonarr.Verify(x => x.SeasonSearch(42, 1, s.ApiKey, s.FullUri), Times.Once);
+            _sonarr.Verify(x => x.MonitorEpisode(It.IsAny<int[]>(), false, s.ApiKey, s.FullUri), Times.Never);
+            _sonarr.Verify(x => x.DeleteSeries(It.IsAny<int>(), s.ApiKey, s.FullUri, false, false), Times.Never);
+        }
+
+        [Test]
+        public void UnconfirmedCreate_RetainsHttpStatusAndBoundsReadBack()
+        {
+            var s = CreateSettings();
+            SetupRootFolder(s);
+            _sonarr.Setup(x => x.GetSeries(s.ApiKey, s.FullUri)).ReturnsAsync(Enumerable.Empty<SonarrSeries>());
+            _sonarr.Setup(x => x.AddSeries(It.IsAny<NewSeries>(), s.ApiKey, s.FullUri)).ThrowsAsync(ServerError());
+            var error = Assert.ThrowsAsync<System.InvalidOperationException>(() =>
+                _subject.SendToSonarr(CreateSingleEpisodeRequest(), s));
+            StringAssert.Contains("HTTP 500", error.Message);
+            StringAssert.Contains("TVDB 123", error.Message);
+            StringAssert.DoesNotContain("untrusted response", error.Message);
+            _sonarr.Verify(x => x.GetSeries(s.ApiKey, s.FullUri), Times.Exactly(4));
+            _sonarr.Verify(x => x.AddSeries(It.IsAny<NewSeries>(), s.ApiKey, s.FullUri), Times.Once);
+        }
+
+        [Test]
+        public void AmbiguousReadBack_RefusesToPickOrDeleteASeries()
+        {
+            var s = CreateSettings();
+            SetupRootFolder(s);
+            _sonarr.SetupSequence(x => x.GetSeries(s.ApiKey, s.FullUri))
+                .ReturnsAsync(Enumerable.Empty<SonarrSeries>())
+                .ReturnsAsync(new[] { CreateSeries(42, 123), CreateSeries(43, 123) });
+            _sonarr.Setup(x => x.AddSeries(It.IsAny<NewSeries>(), s.ApiKey, s.FullUri)).ThrowsAsync(ServerError());
+            var error = Assert.ThrowsAsync<System.InvalidOperationException>(() =>
+                _subject.SendToSonarr(CreateSingleEpisodeRequest(), s));
+            StringAssert.Contains("ambiguous", error.Message);
+            _sonarr.Verify(x => x.GetSeriesById(It.IsAny<int>(), s.ApiKey, s.FullUri), Times.Never);
+            _sonarr.Verify(x => x.DeleteSeries(It.IsAny<int>(), s.ApiKey, s.FullUri, false, false), Times.Never);
+        }
+
+        [Test]
+        public async Task NewSeries_WaitsForSeriesAndPartialEpisodeListBeforeMonitoring()
+        {
+            var s = CreateSettings();
+            var model = CreateSingleEpisodeRequest();
+            model.SeasonRequests.Single().Episodes.Add(new EpisodeRequests { EpisodeNumber = 2, Title = "Second" });
+            var series = CreateSeries(42, 123);
+            series.seasons[0].monitored = true;
+            SetupNewSeriesPath(s, series);
+            _sonarr.SetupSequence(x => x.GetSeriesById(42, s.ApiKey, s.FullUri))
+                .ReturnsAsync((SonarrSeries)null).ReturnsAsync(series).ReturnsAsync(series);
+            _sonarr.SetupSequence(x => x.GetEpisodes(42, s.ApiKey, s.FullUri))
+                .ReturnsAsync(new[] { Pilot() }).ReturnsAsync(new[] { Pilot(), Pilot(2) });
+            _sonarr.Setup(x => x.SeasonSearch(42, 1, s.ApiKey, s.FullUri)).ReturnsAsync(true);
+            await _subject.SendToSonarr(model, s);
+            _sonarr.Verify(x => x.MonitorEpisode(It.Is<int[]>(ids => ids.Length == 2), true, s.ApiKey, s.FullUri), Times.Once);
+            _sonarr.Verify(x => x.SeasonSearch(42, 1, s.ApiKey, s.FullUri), Times.Once);
+            _sonarr.Verify(x => x.DeleteSeries(42, s.ApiKey, s.FullUri, false, false), Times.Never);
+        }
+
+        [Test]
+        public void MetadataNeverReady_RetainsSeriesWithoutSearchingOrDeleting()
+        {
+            var s = CreateSettings();
+            SetupNewSeriesPath(s, CreateSeries(42, 123));
+            _sonarr.Setup(x => x.GetEpisodes(42, s.ApiKey, s.FullUri)).ReturnsAsync(Enumerable.Empty<Episode>());
+            var error = Assert.ThrowsAsync<System.InvalidOperationException>(() =>
+                _subject.SendToSonarr(CreateSingleEpisodeRequest(), s));
+            StringAssert.Contains("Series retained", error.Message);
+            _sonarr.Verify(x => x.GetEpisodes(42, s.ApiKey, s.FullUri), Times.Exactly(6));
+            _sonarr.Verify(x => x.AddSeries(It.IsAny<NewSeries>(), s.ApiKey, s.FullUri), Times.Once);
+            _sonarr.Verify(x => x.DeleteSeries(42, s.ApiKey, s.FullUri, false, false), Times.Never);
+            _sonarr.Verify(x => x.SeasonSearch(42, 1, s.ApiKey, s.FullUri), Times.Never);
+            _sonarr.Verify(x => x.MonitorEpisode(It.IsAny<int[]>(), It.IsAny<bool>(), s.ApiKey, s.FullUri), Times.Never);
+        }
+
+        [Test]
+        public void WrongIdentityAfterCreate_RefusesMutation()
+        {
+            var s = CreateSettings();
+            SetupNewSeriesPath(s, CreateSeries(42, 999));
+            Assert.ThrowsAsync<System.InvalidOperationException>(() => _subject.SendToSonarr(CreateSingleEpisodeRequest(), s));
+            _sonarr.Verify(x => x.GetEpisodes(42, s.ApiKey, s.FullUri), Times.Never);
+            _sonarr.Verify(x => x.DeleteSeries(42, s.ApiKey, s.FullUri, false, false), Times.Never);
+        }
+
+        [Test]
+        public async Task RetainedSeries_RecoversFromEpisodeReadErrorAndRestoresRequestedMonitoring()
+        {
+            var s = CreateSettings();
+            var series = CreateSeries(42, 123);
+            series.seasons[0].monitored = false;
+            SetupRootFolder(s);
+            _sonarr.Setup(x => x.GetSeries(s.ApiKey, s.FullUri)).ReturnsAsync(new[] { series });
+            _sonarr.Setup(x => x.GetSeriesById(42, s.ApiKey, s.FullUri)).ReturnsAsync(series);
+            _sonarr.SetupSequence(x => x.GetEpisodes(42, s.ApiKey, s.FullUri))
+                .ThrowsAsync(ServerError()).ReturnsAsync(new[] { Pilot() });
+            _sonarr.Setup(x => x.UpdateSeries(It.IsAny<SonarrSeries>(), s.ApiKey, s.FullUri)).ReturnsAsync(series);
+            _sonarr.Setup(x => x.SeasonSearch(42, 1, s.ApiKey, s.FullUri)).ReturnsAsync(true);
+
+            await _subject.SendToSonarr(CreateSingleEpisodeRequest(), s);
+
+            _sonarr.Verify(x => x.AddSeries(It.IsAny<NewSeries>(), s.ApiKey, s.FullUri), Times.Never);
+            _sonarr.Verify(x => x.MonitorEpisode(It.Is<int[]>(ids => ids.Single() == 101), true, s.ApiKey, s.FullUri), Times.Once);
+            _sonarr.Verify(x => x.SeasonSearch(42, 1, s.ApiKey, s.FullUri), Times.Once);
+        }
+
         private void SetupNewSeriesPath(SonarrSettings settings, SonarrSeries createdSeries)
         {
             SetupRootFolder(settings);
